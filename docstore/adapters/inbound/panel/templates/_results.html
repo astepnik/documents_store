@@ -1,0 +1,13 @@
+{% if error %}<p class="bad">{{ error }}</p>{% endif %}
+{% if result %}
+  {% for n in result.notes %}<p class="muted">{{ n }}</p>{% endfor %}
+  {% for h in result.hits %}
+  <div class="hit">
+    <b><a href="/documents/{{ h.doc_id }}">{{ h.title or h.filename }}</a></b>
+    <span class="muted">{{ h.doc_type or '' }} · {{ h.doc_date or '' }} · {{ h.client or '' }}{% if h.page %} · page {{ h.page }}{% endif %}</span>
+    <div class="muted">{{ h.path }}</div>
+    <div>{{ h.snippet | e | replace('&lt;b&gt;', '<b>') | replace('&lt;/b&gt;', '</b>') | safe }}</div>
+    <div class="muted">score {{ h.score }} · full text {{ h.fulltext_rank or '–' }} · vector {{ h.vector_rank or '–' }}</div>
+  </div>
+  {% else %}<p class="muted">No results.</p>{% endfor %}
+{% endif %}

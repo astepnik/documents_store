@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block main %}
+<h2>{{ doc.title or doc.filename }}</h2>
+<p class="muted">{{ doc.source }} · {{ doc.path }} · {{ doc.kind }} · {{ doc.size_bytes }} bytes · {{ doc.status }}</p>
+<table>
+  <tr><th>Field</th><th>Value</th><th>Entries by source</th></tr>
+  {% for f in ['title','doc_type','doc_date','client','owner'] %}
+  <tr><td>{{ f }}</td><td>{{ doc[f] or '' }}</td>
+      <td class="muted">{% for src, e in (doc.meta.get(f) or {}).items() %}{{ src }}: {{ e.value }} ({{ e.confidence }}{% if e.rule %}, {{ e.rule }}{% endif %})<br>{% endfor %}</td></tr>
+  {% endfor %}
+  {% for k, v in (doc.meta.get('extra') or {}).items() %}
+  <tr><td>{{ k }}</td><td></td><td class="muted">{% for src, e in v.items() %}{{ src }}: {{ e.value }}<br>{% endfor %}</td></tr>
+  {% endfor %}
+</table>
+<h3>Chunks</h3>
+{% for ch in doc.chunks %}
+<p class="muted">#{{ ch.ord }}{% if ch.page %} · page {{ ch.page }}{% endif %} · {{ ch.tokens }} tokens</p>
+<pre>{{ ch.text }}</pre>
+{% endfor %}
+{% endblock %}

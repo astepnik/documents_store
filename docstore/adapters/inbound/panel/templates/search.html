@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block main %}
+<form hx-get="/search" hx-target="#results" hx-push-url="true" class="row">
+  <input name="text" value="{{ q.get('text', '') }}" placeholder="Search" style="flex:1; min-width:16em" autofocus>
+  <select name="mode">{% for m in ['hybrid','fulltext','fuzzy','vector'] %}
+    <option {{ 'selected' if q.get('mode') == m }}>{{ m }}</option>{% endfor %}</select>
+  <select name="doc_type"><option value="">any type</option>
+    {% for t in ['invoice','contract','letter','email','court_filing','memo','other'] %}
+    <option {{ 'selected' if q.get('doc_type') == t }}>{{ t }}</option>{% endfor %}</select>
+  <input name="client" value="{{ q.get('client', '') }}" placeholder="client">
+  <input name="date_from" type="date" value="{{ q.get('date_from', '') }}">
+  <input name="date_to" type="date" value="{{ q.get('date_to', '') }}">
+  <input name="path_prefix" value="{{ q.get('path_prefix', '') }}" placeholder="folder prefix">
+  <button>Search</button>
+</form>
+<div id="results">{% include "_results.html" %}</div>
+{% endblock %}

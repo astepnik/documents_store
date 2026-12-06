@@ -1,0 +1,13 @@
+# LAY-01: named regular expressions over the path relative to the source root.
+# Named groups map to fields: client, owner, doc_type, title, year (gives doc_date YYYY-01-01).
+# Any other group name goes under `extra`. For each field the first matching rule wins.
+# These are examples; replace them with the firm's real folder conventions.
+- name: clients_year
+  pattern: '^(?:Klienci|Clients)/(?P<client>[^/]+)/(?P<year>(?:19|20)\d{2})/'
+  confidence: 0.9
+- name: clients
+  pattern: '^(?:Klienci|Clients)/(?P<client>[^/]+)/'
+  confidence: 0.85
+- name: year_anywhere
+  pattern: '/(?P<year>(?:19|20)\d{2})/'
+  confidence: 0.5

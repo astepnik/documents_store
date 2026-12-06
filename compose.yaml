@@ -1,0 +1,57 @@
+# One VM, one compose file (DEP-01). Ports bind to localhost; put a TLS reverse proxy in front.
+x-app: &app
+  image: docstore:latest
+  build: .
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      DOCSTORE_OWNER_PASSWORD: ${DOCSTORE_OWNER_PASSWORD:?}
+      DOCSTORE_RW_PASSWORD: ${DOCSTORE_RW_PASSWORD:?}
+      DOCSTORE_RO_PASSWORD: ${DOCSTORE_RO_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/initdb.sh:/docker-entrypoint-initdb.d/initdb.sh:ro
+    command: ["postgres", "-c", "shared_buffers=4GB", "-c", "max_connections=200"]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    restart: "no"
+
+  panel:
+    <<: *app
+    command: ["panel", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  extract-worker:
+    <<: *app
+    command: ["worker", "--queues", "scan,extract"]
+    environment: { EXECUTOR_ID: extract-worker }
+    volumes: ["${ARCHIVE_PATH:-/data/archive}:/data/archive:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  embed-worker:
+    <<: *app
+    command: ["worker", "--queues", "embed"]
+    environment: { EXECUTOR_ID: embed-worker }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:

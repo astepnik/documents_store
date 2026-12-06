@@ -112,3 +112,11 @@ Short architecture decision records. Each has context, decision, consequences an
 - <a id="adr-16-2"></a>**ADR-16.2** Decision: Graph `driveItem` delta queries and content downloads, authenticated by the VM's managed identity with the `Sites.Selected` application permission granted per site ([ADP-19](overview.md#adp-19), [ING-13](ingestion.md#ing-13), [OQ-11](../plan.md#oq-11)).
 - <a id="adr-16-3"></a>**ADR-16.3** Consequences: incremental scans list only changes; SharePoint columns become metadata. A tenant administrator has to grant each site, and Graph throttling slows large first scans ([RISK-11](../plan.md#risk-11)).
 - <a id="adr-16-4"></a>**ADR-16.4** Alternatives: syncing or exporting libraries to a folder and scanning it as a local source, which needs no grant but loses columns and incremental listing.
+
+<a id="adr-17"></a>
+### ADR-17 Language, code architecture and tooling
+
+- <a id="adr-17-1"></a>**ADR-17.1** Context: the user asked which language, code architecture and linters the first version uses.
+- <a id="adr-17-2"></a>**ADR-17.2** Decision: Python 3.12 managed with `uv`, in the light hexagonal layout of [ARCH-02](overview.md#arch-02) with commands and queries ([ARCH-03](overview.md#arch-03)). Checks: `ruff` for formatting and linting, `mypy --strict`, `import-linter` for the layer rule, and `pytest` against a real Postgres ([MOD-04](overview.md#mod-04)).
+- <a id="adr-17-3"></a>**ADR-17.3** Consequences: the libraries the design depends on are first-class in Python: DBOS, the `mcp` SDK, the Azure and OpenAI SDKs, `python-docx`, `extract-msg` and `tiktoken`. Strict typing and the import contracts keep the layers honest without a heavier framework.
+- <a id="adr-17-4"></a>**ADR-17.4** Alternatives: TypeScript, which has DBOS and MCP SDKs but weaker document-extraction libraries; C# or Java, which fit Azure well but add more code for the same PoC.

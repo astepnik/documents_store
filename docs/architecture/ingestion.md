@@ -19,14 +19,14 @@ flowchart LR
 |---|---|---|
 | `scan` | 1 | [SVC-04](overview.md#svc-04) |
 | `extract` | vCPU count minus 2 | [SVC-04](overview.md#svc-04) |
-| `embed` | 4 | [SVC-05](overview.md#svc-05) |
+| `embed` | 1 | [SVC-05](overview.md#svc-05) |
 
-- <a id="wf-01-1"></a>**WF-01.1** Workflow IDs are deterministic: `scan:{scan_id}`, `file:{file_id}:{version}:{retry}` and `embed:{file_id}:{version}:{retry}`, where `version` is the `sha256` for local files and the `etag` for SharePoint files. Enqueueing an ID that already exists does nothing, which makes re-runs idempotent. `retry` starts at 0 and is raised only by [CMD-04](application.md#cmd-04).
+- <a id="wf-01-1"></a>**WF-01.1** Workflow IDs are deterministic: `scan:{scan_id}`, `file:{file_id}:{version}:{retry}` and `embed:{file_id}:{version}:{retry}`, where `version` is size and modification time for local files and the `etag` for SharePoint files in `file:` IDs, and the `sha256` in `embed:` IDs. Enqueueing an ID that already exists does nothing, which makes re-runs idempotent. `retry` starts at 0 and is raised only by [CMD-04](application.md#cmd-04).
 - <a id="wf-01-2"></a>**WF-01.2** Each step is a DBOS step that DBOS retries up to `MAX_ATTEMPTS` times with exponential backoff, for transient errors only ([XC-05](overview.md#xc-05)). A permanent error, or the last failed attempt, runs [CMD-13](application.md#cmd-13).
 - <a id="wf-01-3"></a>**WF-01.3** After a crash, DBOS resumes each pending workflow from its last completed step when its worker restarts. Each worker service runs with a stable executor ID so its own workflows are recovered.
 - <a id="wf-01-4"></a>**WF-01.4** Before its main step, each workflow reads its stage's `paused` flag ([TBL-06](data-model.md#tbl-06)). While paused it sleeps durably for 10 s and checks again. Steps already running finish.
 - <a id="wf-01-5"></a>**WF-01.5** Queue concurrency comes from `QUEUE_CONCURRENCY_<QUEUE>` ([XC-03](overview.md#xc-03)).
-- <a id="wf-01-6"></a>**WF-01.6** The `embed` queue has a DBOS rate limiter of `EMBED_TPM_LIMIT / (EMBED_BATCH × CHUNK_TOKENS)` batches per minute, so steady load stays under the deployment's tokens-per-minute quota. A 429 response is still possible; [ADP-20](overview.md#adp-20) honours its `retry-after` header and raises a transient error ([XC-05](overview.md#xc-05)).
+- <a id="wf-01-6"></a>**WF-01.6** [ADP-20](overview.md#adp-20) paces itself: before each call it waits until the tokens sent in the last minute plus this batch fit `EMBED_TPM_LIMIT`. A DBOS queue limiter was not used, because it limits workflow starts, not tokens. Pacing is per process, so one embed worker runs. A 429 response is still possible; the adapter waits for its `retry-after` header and retries for up to 10 minutes, then raises a transient error ([XC-05](overview.md#xc-05)).
 
 <a id="wf-02"></a>
 ### WF-02 Scan workflow
@@ -66,9 +66,9 @@ flowchart LR
 <a id="ing-02"></a>
 ### ING-02 Change detection and duplicates
 
-- <a id="ing-02-1"></a>**ING-02.1** A known local path with the same size and modification time is unchanged and is not hashed again. SharePoint uses the `etag` instead ([ING-13.2](#ing-13-2)).
-- <a id="ing-02-2"></a>**ING-02.2** A new path, or a known path with a different size or time, is hashed with streaming `sha256`. The same hash as before means unchanged; a different hash means changed, and the file goes back to `new`.
-- <a id="ing-02-3"></a>**ING-02.3** If another file already holds the same hash and is not `failed`, the file is `skipped` with `duplicate_of` set to that file. For SharePoint files this check runs in [CMD-09](application.md#cmd-09), after download.
+- <a id="ing-02-1"></a>**ING-02.1** A known local path with the same size and modification time is unchanged. SharePoint uses the `etag` instead ([ING-13.2](#ing-13-2)). The scan does not hash files, so scans stay fast and a sample run does not read the whole archive.
+- <a id="ing-02-2"></a>**ING-02.2** A new path, or a known path with a different size or time, becomes `new`. [CMD-09](application.md#cmd-09) then hashes it with streaming `sha256`. If the hash equals the stored one and every chunk has an embedding, the file goes straight back to `done` without re-extraction.
+- <a id="ing-02-3"></a>**ING-02.3** If another file already holds the same hash and is not `failed`, the file is `skipped` with `duplicate_of` set to that file. The check runs in [CMD-09](application.md#cmd-09) under an advisory lock on the hash, and adds to the scan's duplicate count. Which copy is kept depends on processing order ([RISK-13](../plan.md#risk-13)).
 - <a id="ing-02-4"></a>**ING-02.4** Files that disappear from a local source are not detected in v1. SharePoint deletions arrive in the delta listing and are only logged.
 
 <a id="ing-03"></a>

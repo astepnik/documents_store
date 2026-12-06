@@ -63,6 +63,7 @@ CREATE TABLE files (
   stage         text,                         -- stage of the last error
   error         text,
   attempts      int NOT NULL DEFAULT 0,
+  retry         int NOT NULL DEFAULT 0,       -- raised by RetryFiles; part of the workflow ID
   duplicate_of  bigint REFERENCES files(id),
   last_scan_id  bigint REFERENCES scans(id),
   claimed_at    timestamptz,                  -- start of the current in-progress status
@@ -78,9 +79,10 @@ CREATE INDEX ON files (path text_pattern_ops);            -- path_prefix filter
 CREATE INDEX ON files USING gin (filename gin_trgm_ops);  -- fuzzy file name
 CREATE INDEX ON files (extracted_at);
 CREATE INDEX ON files (done_at);                          -- throughput
+CREATE INDEX ON files (source_id, md5(path)) WHERE status = 'new';  -- sample-mode order
 ```
 
-- <a id="tbl-03-1"></a>**TBL-03.1** Changes from the handoff: `path` is unique per source; `mime` became `kind` from the extension ([ING-03](ingestion.md#ing-03)); added `source_id`, `remote_id`, `etag`, `stage`, `duplicate_of`, `last_scan_id`, `extracted_at` and `done_at`; dropped the `needs_ocr` status; added the path and file-name indexes the handoff notes ask for.
+- <a id="tbl-03-1"></a>**TBL-03.1** Changes from the handoff: `path` is unique per source; `mime` became `kind` from the extension ([ING-03](ingestion.md#ing-03)); added `source_id`, `remote_id`, `etag`, `stage`, `retry`, `duplicate_of`, `last_scan_id`, `extracted_at` and `done_at`; dropped the `needs_ocr` status; added the path and file-name indexes the handoff notes ask for.
 - <a id="tbl-03-2"></a>**TBL-03.2** For SharePoint files `sha256` is filled after download ([ING-13.3](ingestion.md#ing-13-3)).
 - <a id="tbl-03-3"></a>**TBL-03.3** The status values and their transitions are owned by [STS-01](#sts-01).
 

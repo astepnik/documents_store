@@ -1,0 +1,34 @@
+<h3>Files</h3>
+<table>
+  <tr>{% for k in ['new','extracting','extracted','embedding','done','skipped','failed'] %}<th>{{ k }}</th>{% endfor %}</tr>
+  <tr>{% for k in ['new','extracting','extracted','embedding','done','skipped','failed'] %}<td>{{ s.counts.get(k, 0) }}</td>{% endfor %}</tr>
+</table>
+<h3>Stages</h3>
+<div class="row">
+{% for st in stages %}
+  <form method="post" action="/stages/{{ st }}/{{ 'resume' if st in s.paused else 'pause' }}">
+    <button>{{ 'Resume' if st in s.paused else 'Pause' }} {{ st }}</button>
+  </form>
+{% endfor %}
+</div>
+<h3>Last hour</h3>
+<p>{{ s.last_hour.files_extracted }} files ({{ s.last_hour.mb_extracted }} MB) extracted,
+   {{ s.last_hour.files_done }} files done, {{ s.last_hour.chunks_embedded }} chunks embedded.
+   ETA: extract {{ s.eta_hours.extract if s.eta_hours.extract is not none else '–' }} h,
+   embed {{ s.eta_hours.embed if s.eta_hours.embed is not none else '–' }} h.</p>
+{% if s.in_progress %}
+<h3>In progress</h3>
+<table><tr><th>ID</th><th>Path</th><th>Status</th><th>For</th></tr>
+{% for f in s.in_progress %}<tr><td>{{ f.id }}</td><td>{{ f.path }}</td><td>{{ f.status }}</td><td>{{ f.age }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+<h3>Failed</h3>
+{% if failed %}
+<form method="post" action="/retry"><button>Retry all failed</button></form>
+<table><tr><th>ID</th><th>Path</th><th>Stage</th><th>Error</th><th>Attempts</th><th></th></tr>
+{% for f in failed %}
+<tr><td>{{ f.id }}</td><td>{{ f.path }}</td><td>{{ f.stage }}</td><td class="bad">{{ f.error }}</td><td>{{ f.attempts }}</td>
+<td><form method="post" action="/retry"><input type="hidden" name="file_id" value="{{ f.id }}"><button>Retry</button></form></td></tr>
+{% endfor %}
+</table>
+{% else %}<p class="muted">None.</p>{% endif %}

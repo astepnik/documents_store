@@ -117,9 +117,9 @@ All services run on one VM ([DEP-01](#dep-01)) from one compose file. All except
 | <a id="adp-15"></a>ADP-15 | Panel | FastAPI routes, Jinja templates and HTMX partials ([ADR-09](decisions.md#adr-09)). |
 | <a id="adp-16"></a>ADP-16 | MCP | Official `mcp` Python SDK, FastMCP, mounted in the panel ([MCP-01](application.md#mcp-01)). |
 | <a id="adp-17"></a>ADP-17 | Workflows | DBOS workflow and step functions that call command handlers ([WF-01](ingestion.md#wf-01)). |
-| <a id="adp-18"></a>ADP-18 | CLI | Typer commands: `migrate`, `source add`, `scan`, `build-index`, `report`, `worker`, `panel`. |
+| <a id="adp-18"></a>ADP-18 | CLI | Typer commands: `migrate`, `source add`, `source list`, `scan`, `status`, `build-index`, `report`, `worker`, `panel`, `hash-password`. |
 | <a id="adp-19"></a>ADP-19 | `SharePointSource` | Microsoft Graph REST through `httpx`, with tokens from `azure-identity`. Delta listing and content download as in [ING-13](ingestion.md#ing-13). On 429 or 503 it waits for `Retry-After` and tries again, for up to 10 minutes, before raising a transient error. |
-| <a id="adp-20"></a>ADP-20 | `AzureFoundryEmbedder` | `openai` SDK `AzureOpenAI` client against the deployment `EMBED_DEPLOYMENT`, with `dimensions = EMBED_DIMENSIONS`. Token from the managed identity, or an API key ([XC-06](#xc-06)). Handles 429 like [ADP-19](#adp-19). |
+| <a id="adp-20"></a>ADP-20 | `AzureFoundryEmbedder` | `openai` SDK `AzureOpenAI` client against the deployment `EMBED_DEPLOYMENT`, with `dimensions = EMBED_DIMENSIONS` and `AZURE_OPENAI_API_VERSION`. Token from the managed identity, or an API key ([XC-06](#xc-06)). Paces calls to `EMBED_TPM_LIMIT` ([WF-01.6](ingestion.md#wf-01-6)). Handles 429 like [ADP-19](#adp-19). |
 | <a id="adp-21"></a>ADP-21 | `TiktokenTokenizer` | `tiktoken` with the encoding of the embedding model (`cl100k_base` for `text-embedding-3-*`). |
 
 ## Modules
@@ -129,18 +129,22 @@ All services run on one VM ([DEP-01](#dep-01)) from one compose file. All except
 
 ```text
 docstore/
-  domain/          status.py  metadata.py  rules.py  chunking.py
-  application/     commands/  queries/  dto.py
+  domain/          model.py  kinds.py  status.py  metadata.py  rules.py  chunking.py
+  application/     commands.py  queries.py
   ports/           protocols.py  errors.py
   adapters/
-    outbound/      local_source.py  sharepoint.py  extractors.py  tokenizer.py  embeddings.py  pg_write.py  pg_read.py  queue.py
+    wiring.py      composition root: builds adapters from settings
+    outbound/      local_source.py  extractors.py  tokenizer.py  embeddings.py  pg_write.py  pg_read.py  queue.py
     inbound/       panel/ (app.py, templates/, static/htmx.min.js)  mcp.py  workflows.py  cli.py
   config.py
 schema/            001_init.sql  002_roles.sql
 rules/             path_rules.yaml  regex_rules.yaml
+deploy/            initdb.sh  (roles and databases, run once by the postgres image)
 tests/
-compose.yaml
+compose.yaml  Dockerfile  .env.example
 ```
+
+- <a id="mod-01-1"></a>**MOD-01.1** `sharepoint.py` arrives with [STEP-11](../plan.md#step-11).
 
 <a id="mod-02"></a>
 ### MOD-02 Tests
@@ -156,6 +160,15 @@ compose.yaml
 - <a id="mod-03-1"></a>**MOD-03.1** Python 3.12, managed with `uv`, versions pinned in the lock file: `fastapi`, `jinja2`, `psycopg[pool]`, `dbos`, `mcp`, `httpx`, `openai`, `azure-identity`, `python-docx`, `extract-msg`, `tiktoken`, `typer`, `pyyaml`, `structlog`. HTMX is a vendored static file.
 - <a id="mod-03-2"></a>**MOD-03.2** The worker image adds `poppler-utils` for `pdftotext` ([ADP-03](#adp-03)). No other system packages beyond the Python base image.
 
+<a id="mod-04"></a>
+### MOD-04 Code quality
+
+- <a id="mod-04-1"></a>**MOD-04.1** `ruff format` and `ruff check` with the rule sets `E`, `W`, `F`, `I`, `B`, `UP`, `SIM`, `RUF`, `S`, `PL`, `PT`, `N`, `C4`, `PIE`, `RET` and `TID` ([ADR-17](decisions.md#adr-17)).
+- <a id="mod-04-2"></a>**MOD-04.2** `mypy --strict` on the `docstore` package.
+- <a id="mod-04-3"></a>**MOD-04.3** `lint-imports` with two contracts: layers point inward ([ARCH-02.5](#arch-02-5)), and domain, application and ports import no I/O library.
+- <a id="mod-04-4"></a>**MOD-04.4** `pytest`: unit tests without a database, and integration tests that run when `DOCSTORE_TEST_DB` points at a Postgres with the roles of [XC-02](#xc-02) ([MOD-02.2](#mod-02-2)).
+- <a id="mod-04-5"></a>**MOD-04.5** All four checks pass before every commit.
+
 ## Cross-cutting
 
 <a id="xc-01"></a>
@@ -168,7 +181,7 @@ compose.yaml
 <a id="xc-02"></a>
 ### XC-02 Database roles
 
-- <a id="xc-02-1"></a>**XC-02.1** `docstore_owner` owns the schema and runs migrations ([SVC-07](#svc-07)).
+- <a id="xc-02-1"></a>**XC-02.1** `docstore_owner` owns the schema, runs migrations ([SVC-07](#svc-07)) and builds the vector index ([CMD-07](application.md#cmd-07)).
 - <a id="xc-02-2"></a>**XC-02.2** `docstore_rw` is used by workers and by command handlers. It also owns the DBOS system database.
 - <a id="xc-02-3"></a>**XC-02.3** `docstore_ro` is used by every query and by the MCP server.
 - <a id="xc-02-4"></a>**XC-02.4** The panel keeps two connection pools. A command handler gets only the write pool; a query handler gets only the read-only pool. Grants are in [TBL-08](data-model.md#tbl-08).
@@ -180,10 +193,13 @@ compose.yaml
 
   | Key | Default | Used by |
   |---|---|---|
-  | `DATABASE_URL_RW`, `DATABASE_URL_RO`, `DBOS_SYSTEM_DATABASE_URL` | none | [ADP-12](#adp-12), [ADP-13](#adp-13), [ADP-17](#adp-17) |
+  | `DATABASE_URL_OWNER`, `DATABASE_URL_RW`, `DATABASE_URL_RO`, `DBOS_SYSTEM_DATABASE_URL` | none | [XC-02](#xc-02), [ADP-12](#adp-12), [ADP-13](#adp-13), [ADP-17](#adp-17) |
+  | `EMBED_PROVIDER` | `azure` (`fake` only in tests) | [ADP-20](#adp-20), [MOD-02.1](#mod-02-1) |
   | `AZURE_AUTH` | `managed_identity` (or `api_key`) | [XC-06](#xc-06) |
   | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | none; the key only in `api_key` mode | [ADP-20](#adp-20) |
-  | `EMBED_DEPLOYMENT`, `EMBED_DIMENSIONS`, `EMBED_BATCH`, `EMBED_TPM_LIMIT` | none, `1024`, `64`, none | [ADP-20](#adp-20), [WF-01.6](ingestion.md#wf-01-6) |
+  | `EMBED_DEPLOYMENT`, `EMBED_DIMENSIONS`, `EMBED_BATCH`, `EMBED_TPM_LIMIT` | `text-embedding-3-large`, `1024`, `64`, none ([OQ-14](../plan.md#oq-14)) | [ADP-20](#adp-20), [WF-01.6](ingestion.md#wf-01-6) |
+  | `AZURE_OPENAI_API_VERSION`, `EMBED_USD_PER_MILLION_TOKENS` | `2024-10-21`, `0.13` | [ADP-20](#adp-20), [ING-10.3](ingestion.md#ing-10-3) |
+  | `EXECUTOR_ID` | per worker service | [WF-01.3](ingestion.md#wf-01-3) |
   | `CHUNK_TOKENS`, `CHUNK_OVERLAP` | `500`, `50` | [ING-06](ingestion.md#ing-06) |
   | `PDF_MIN_CHARS_PER_PAGE` | `50` | [ING-04.3](ingestion.md#ing-04-3) |
   | `MAX_ATTEMPTS` | `3` | [WF-01.2](ingestion.md#wf-01-2) |
@@ -220,7 +236,7 @@ All figures in this section are estimates with low to medium confidence. The sam
 <a id="dep-01"></a>
 ### DEP-01 Azure VM
 
-- <a id="dep-01-1"></a>**DEP-01.1** One Linux VM without a GPU runs every service: 8 to 16 vCPU, 64 GB RAM, 512 GB to 1 TB of premium SSD. The size is open ([OQ-04](../plan.md#oq-04)).
+- <a id="dep-01-1"></a>**DEP-01.1** One Linux VM without a GPU runs every service: 8 to 16 vCPU, 64 GB RAM, 512 GB to 1 TB of premium SSD, in Poland Central or Germany West Central ([OQ-04](../plan.md#oq-04)). The size is open.
 - <a id="dep-01-2"></a>**DEP-01.2** It sits in the same region as the Azure AI Foundry resource, to keep the query-embedding call short ([SC-10.3](../success-criteria.md#sc-10-3)).
 - <a id="dep-01-3"></a>**DEP-01.3** Backups: a daily `pg_dump` of `docstore` plus VM disk snapshots. The DBOS system database does not need backup once ingestion has finished.
 
@@ -239,7 +255,7 @@ All figures in this section are estimates with low to medium confidence. The sam
 | Embeddings | About 2 KB per chunk as `halfvec(1024)`, so 2 to 10 GB; the HNSW index needs roughly as much memory again |
 | Trigram index on chunk text | Unknown; possibly several times the text size ([RISK-06](../plan.md#risk-06)) |
 | Extraction time | 1 to 3 h; SharePoint download time depends on Graph throttling |
-| Embedding time | Set by the deployment's quota: 8 to 42 h at 1 million tokens per minute, 2 to 8 h at 5 million ([RISK-09](../plan.md#risk-09)) |
+| Embedding time | Set by the deployment's quota: 55 to 280 h (2 to 12 days) at 150,000 tokens per minute, 8 to 42 h at 1 million, 2 to 8 h at 5 million ([RISK-09](../plan.md#risk-09), [OQ-14](../plan.md#oq-14)) |
 | Embedding cost | About USD 65 to 325 per full pass at the `text-embedding-3-large` list price of about USD 0.13 per million tokens; check the regional Azure price |
 | HNSW build | 0.5 to 2 h |
 

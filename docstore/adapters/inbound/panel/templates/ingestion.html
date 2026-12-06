@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block main %}
+<h3>Sources</h3>
+<table>
+  <tr><th>ID</th><th>Name</th><th>Kind</th><th>Location</th><th>Last scan</th><th>New / changed / unchanged / duplicate</th><th></th></tr>
+  {% for s in sources %}
+  <tr>
+    <td>{{ s.id }}</td><td>{{ s.name }}</td><td>{{ s.kind }}</td><td class="muted">{{ s.uri }}</td>
+    <td>{{ s.last_scan_id or '' }} {{ 'running' if s.last_scan_id and not s.finished_at else '' }}</td>
+    <td>{{ s.n_new or 0 }} / {{ s.n_changed or 0 }} / {{ s.n_unchanged or 0 }} / {{ s.n_duplicate or 0 }}</td>
+    <td>
+      <form method="post" action="/scan" class="row">
+        <input type="hidden" name="source_id" value="{{ s.id }}">
+        <input name="sample_gb" type="number" step="0.5" min="0" placeholder="sample GB" style="width:7em">
+        <button>Scan</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">No sources yet: <code>docstore source add NAME PATH</code></td></tr>{% endfor %}
+</table>
+<div hx-get="/partials/status" hx-trigger="load, every 5s" hx-swap="innerHTML"></div>
+{% endblock %}

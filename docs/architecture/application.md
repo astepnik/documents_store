@@ -14,7 +14,7 @@ All commands run on the write role through [PORT-07](overview.md#port-07).
 | <a id="cmd-04"></a>CMD-04 | `RetryFiles` | `file_id`, or `all_failed` | Sets each failed file to `new` with `attempts = 0`, clears `error`, and enqueues [WF-03](ingestion.md#wf-03) with the next retry number ([WF-01.1](ingestion.md#wf-01-1)). | Ingestion tab |
 | <a id="cmd-05"></a>CMD-05 | `EditAnnotation` | `doc_id`, `field`, `value` (null removes the manual entry) | Writes the `manual` entry and recomputes the columns ([META-02](data-model.md#meta-02)). | Document view |
 | <a id="cmd-06"></a>CMD-06 | `StartEnrichment` | **Retired** | No LLM for now ([ADR-12](decisions.md#adr-12)). | |
-| <a id="cmd-07"></a>CMD-07 | `BuildVectorIndex` | `force` (optional) | Builds the HNSW index of [TBL-05](data-model.md#tbl-05) if absent. Refuses while the embed queue has work, unless forced ([ING-09](ingestion.md#ing-09)). | CLI |
+| <a id="cmd-07"></a>CMD-07 | `BuildVectorIndex` | `force` (optional) | Builds the HNSW index of [TBL-05](data-model.md#tbl-05) if absent. Refuses while the embed queue has work, unless forced ([ING-09](ingestion.md#ing-09)). Runs as `docstore_owner`, because only the table owner can create an index ([XC-02.1](overview.md#xc-02-1)). | CLI |
 | <a id="cmd-08"></a>CMD-08 | `RecordScanBatch` | `scan_id`, a page of file stats with hashes | Upserts files, classifies them ([ING-02](ingestion.md#ing-02)), updates scan counts, and returns the file IDs to queue. | [WF-02](ingestion.md#wf-02) |
 | <a id="cmd-09"></a>CMD-09 | `ExtractFile` | `file_id` | Reads the content through the `fetch` method of [PORT-01](overview.md#port-01) (a SharePoint download, [ING-13.3](ingestion.md#ing-13-3)), then runs extraction, chunking and the path and regex layers in one transaction ([ING-04](ingestion.md#ing-04), [ING-06](ingestion.md#ing-06), [ING-07](ingestion.md#ing-07)); sets `extracted` or `skipped`. | [WF-03](ingestion.md#wf-03) |
 | <a id="cmd-10"></a>CMD-10 | `EmbedChunks` | `file_id` | Embeds one batch of chunks without embeddings through [ADP-20](overview.md#adp-20) ([ING-08](ingestion.md#ing-08)); sets `done` when none remain. | [WF-04](ingestion.md#wf-04) |
@@ -40,7 +40,7 @@ search(text: str | None = None,
        path_prefix: str | None = None, limit: int = 20) -> list[SearchHit]
 ```
 
-- <a id="qry-01-1"></a>**QRY-01.1** Filters first. A `candidates` CTE joins documents to files with status `done`, then applies `doc_type` equality, `client` by trigram similarity of at least `CLIENT_SIMILARITY`, the `doc_date` range, and `path LIKE prefix || '%'`.
+- <a id="qry-01-1"></a>**QRY-01.1** Filters first. A `candidates` CTE joins documents to files with status `done`, then applies `doc_type` equality, `client` by trigram word similarity (`<%`) of at least `CLIENT_SIMILARITY`, so `Acme` matches `Acme Sp. z o.o.`, the `doc_date` range, and `path LIKE prefix || '%'`.
 - <a id="qry-01-2"></a>**QRY-01.2** Full text: `tsv @@ websearch_to_tsquery('simple', :text)` over the candidates' chunks, ordered by `ts_rank_cd`, top `SEARCH_POOL` chunks.
 - <a id="qry-01-3"></a>**QRY-01.3** Vector: the query text is embedded through [PORT-05](overview.md#port-05). The top `SEARCH_POOL` candidate chunks by `emb <=> :q` are taken, with `SET LOCAL hnsw.iterative_scan = relaxed_order` and `hnsw.ef_search = 100`, so filtered queries still return enough rows.
 - <a id="qry-01-4"></a>**QRY-01.4** Fuzzy: candidates are ranked by the highest of `word_similarity(:text, chunks.text)`, `similarity(files.filename, :text)` and `similarity(documents.client, :text)`, using the trigram indexes.
@@ -82,7 +82,7 @@ search(text: str | None = None,
 <a id="mcp-01"></a>
 ### MCP-01 Server
 
-- <a id="mcp-01-1"></a>**MCP-01.1** FastMCP from the official `mcp` SDK, mounted at `/mcp` in the panel, Streamable HTTP, stateless ([ADR-03](decisions.md#adr-03)).
+- <a id="mcp-01-1"></a>**MCP-01.1** `MCPServer` from the official `mcp` SDK 2.x (FastMCP was renamed), mounted at `/mcp` in the panel, Streamable HTTP, stateless, JSON responses ([ADR-03](decisions.md#adr-03)).
 - <a id="mcp-01-2"></a>**MCP-01.2** Bearer-token authentication ([XC-01.2](overview.md#xc-01-2)). Every tool uses the read-only pool.
 - <a id="mcp-01-3"></a>**MCP-01.3** Exactly the three tools below. None changes data, and none accepts SQL.
 - <a id="mcp-01-4"></a>**MCP-01.4** Argument validation errors are returned as tool errors with a readable message. Limits are those of the queries.

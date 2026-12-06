@@ -1,0 +1,36 @@
+# LAY-02: runs over the first 2,000 characters of the extracted text.
+# Dates need named groups y (year), m (month number or name) and optionally d (day).
+dates:
+  - name: date_iso
+    pattern: '\b(?P<y>(?:19|20)\d{2})-(?P<m>\d{1,2})-(?P<d>\d{1,2})\b'
+  - name: date_dmy
+    pattern: '\b(?P<d>\d{1,2})[./](?P<m>\d{1,2})[./](?P<y>(?:19|20)\d{2})\b'
+  - name: date_pl
+    pattern: '\b(?P<d>\d{1,2})\s+(?P<m>stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\s+(?P<y>(?:19|20)\d{2})'
+  - name: date_en_dmy
+    pattern: '\b(?P<d>\d{1,2})\s+(?P<m>january|february|march|april|may|june|july|august|september|october|november|december)\s+(?P<y>(?:19|20)\d{2})\b'
+  - name: date_en_mdy
+    pattern: '\b(?P<m>january|february|march|april|may|june|july|august|september|october|november|december)\s+(?P<d>\d{1,2}),?\s+(?P<y>(?:19|20)\d{2})\b'
+
+# LAY-02.3: the first rule with a keyword in the text gives doc_type.
+# Allowed values until OQ-07 is answered: invoice, contract, letter, email, court_filing, memo, other.
+doc_types:
+  - doc_type: invoice
+    keywords: [faktura, faktury, faktura vat, invoice, rachunek]
+  - doc_type: court_filing
+    keywords: [pozew, apelacja, zażalenie, wyrok, postanowienie, sąd rejonowy, sąd okręgowy, statement of claim, judgment, court]
+  - doc_type: contract
+    keywords: [umowa, umowy, aneks, agreement, contract]
+  - doc_type: memo
+    keywords: [notatka, memorandum, memo]
+  - doc_type: letter
+    keywords: [szanowni państwo, szanowny panie, szanowna pani, dear sir, dear madam, dear mr, dear ms]
+
+# LAY-02.4: identifiers. The named group `value` is stored under extra.<field>.
+extra:
+  - name: invoice_no
+    field: invoice_number
+    pattern: '(?:faktura(?:\s+vat)?\s+nr|invoice\s+no\.?)\s*[:#]?\s*(?P<value>[A-Z0-9][A-Z0-9/\-.]{2,30})'
+  - name: case_no
+    field: case_number
+    pattern: '(?:sygn\.?\s*akt|case\s+no\.?)\s*[:#]?\s*(?P<value>[A-Z]{1,5}\s*[A-Za-z]*\s*\d+/\d{2,4})'
