@@ -37,7 +37,7 @@ Priority `poc` is built in the PoC; `later` is designed for but not built; `reti
 <a id="f-03"></a>
 ### F-03 Text extraction and chunking
 
-- <a id="f-03-1"></a>**F-03.1** Extract text from Word `.docx` and from `.eml` and `.msg` e-mails ([ING-03](architecture/ingestion.md#ing-03), [ING-04](architecture/ingestion.md#ing-04), [CMD-09](architecture/application.md#cmd-09)).
+- <a id="f-03-1"></a>**F-03.1** Extract text from Word `.docx`, from PDFs with a text layer, keeping page numbers, and from `.eml` and `.msg` e-mails ([ING-03](architecture/ingestion.md#ing-03), [ING-04](architecture/ingestion.md#ing-04), [CMD-09](architecture/application.md#cmd-09)).
 - <a id="f-03-2"></a>**F-03.2** Split text into chunks of about 500 tokens with full-text vectors ([ING-06](architecture/ingestion.md#ing-06)).
 - <a id="f-03-3"></a>**F-03.3** Mark files that cannot be read as `failed` or `skipped` with a reason ([STS-01](architecture/data-model.md#sts-01)).
 
@@ -84,7 +84,7 @@ Priority `poc` is built in the PoC; `later` is designed for but not built; `reti
 <a id="f-10"></a>
 ### F-10 OCR path
 
-**Retired**: PDFs and scans are not in scope ([SCOPE-03.7](README.md#scope-03-7)).
+**Retired**: OCR is out of scope; scanned PDFs are skipped ([SCOPE-03.7](README.md#scope-03-7)).
 
 <a id="f-11"></a>
 ### F-11 LLM enrichment

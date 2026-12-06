@@ -14,7 +14,7 @@ Steps are listed in the order of work; their numbers are IDs, not positions ([CO
 <a id="step-02"></a>
 ### STEP-02 Scan, extract and rule-based metadata from a local path
 
-- <a id="step-02-1"></a>**STEP-02.1** Build: local sources from the CLI ([F-01.1](features.md#f-01-1)), scan and change detection ([F-02](features.md#f-02)), extraction of `.docx`, `.eml` and `.msg` with chunking ([F-03](features.md#f-03)), rule-based metadata ([F-04](features.md#f-04)).
+- <a id="step-02-1"></a>**STEP-02.1** Build: local sources from the CLI ([F-01.1](features.md#f-01-1)), scan and change detection ([F-02](features.md#f-02)), extraction of `.docx`, `.pdf`, `.eml` and `.msg` with chunking ([F-03](features.md#f-03)), rule-based metadata ([F-04](features.md#f-04)).
 - <a id="step-02-2"></a>**STEP-02.2** Done when: a small test folder reaches `extracted` with documents, chunks and metadata, and a second scan is a no-op ([SC-03.2](success-criteria.md#sc-03-2)).
 
 <a id="step-11"></a>
@@ -52,7 +52,7 @@ Steps are listed in the order of work; their numbers are IDs, not positions ([CO
 <a id="step-07"></a>
 ### STEP-07 OCR path
 
-**Retired**: PDFs and scans are not in scope ([SCOPE-03.7](README.md#scope-03-7)).
+**Retired**: OCR is out of scope; scanned PDFs are skipped ([SCOPE-03.7](README.md#scope-03-7)).
 
 <a id="step-08"></a>
 ### STEP-08 LLM enrichment
@@ -86,7 +86,7 @@ Steps are listed in the order of work; their numbers are IDs, not positions ([CO
 | <a id="risk-09"></a>RISK-09 | The embedding deployment's tokens-per-minute quota decides how long embedding takes ([DEP-03](architecture/overview.md#dep-03)). | Measure in the sample run ([SC-07.1](success-criteria.md#sc-07-1)), request a quota increase before the full run, and pace calls ([WF-01.6](architecture/ingestion.md#wf-01-6)). |
 | <a id="risk-10"></a>RISK-10 | Chunk text and query text leave the VM for Azure AI Foundry. | Same tenant, a regional deployment in the chosen region, and the firm's sign-off on Azure's data terms ([OQ-10](#oq-10)). |
 | <a id="risk-11"></a>RISK-11 | SharePoint access needs a tenant admin to grant the managed identity `Sites.Selected` and each site. Graph also throttles bulk downloads. | Ask early ([OQ-11](#oq-11)); honour `Retry-After` ([ADP-19](architecture/overview.md#adp-19)). |
-| <a id="risk-12"></a>RISK-12 | Legacy `.doc` files and PDFs, which are common in SharePoint, are skipped. | Report skipped files by type in the sample ([SC-07.1](success-criteria.md#sc-07-1)) and ask [OQ-08](#oq-08) and [OQ-09](#oq-09). |
+| <a id="risk-12"></a>RISK-12 | Legacy `.doc` files and scanned PDFs, which are common in law-firm archives, are skipped. | Report skipped files by type and PDFs without a text layer in the sample ([SC-07.1](success-criteria.md#sc-07-1)), and ask [OQ-09](#oq-09) and [OQ-13](#oq-13). |
 
 ## Open questions
 
@@ -99,8 +99,9 @@ Steps are listed in the order of work; their numbers are IDs, not positions ([CO
 | <a id="oq-05"></a>OQ-05 | Are the full-run targets right: at most 1% failed files and p95 search latency of 2 s ([SC-10](success-criteria.md#sc-10))? | [STEP-09](#step-09) | Use the stated targets. |
 | <a id="oq-06"></a>OQ-06 | What does `owner` mean: the e-mail sender, the SharePoint author, or a person from the path? | [STEP-02](#step-02) | A path rule if one defines it; otherwise the e-mail sender or the SharePoint `createdBy` user; otherwise empty. |
 | <a id="oq-07"></a>OQ-07 | Which `doc_type` values? | [STEP-02](#step-02) | The list in [LAY-02.3](architecture/ingestion.md#lay-02-3). |
-| <a id="oq-08"></a>OQ-08 | Are PDFs in scope? Scanned PDFs would also need OCR. | [STEP-03](#step-03) | No; PDFs are `skipped` and counted. |
+| <a id="oq-08"></a>OQ-08 | Are PDFs in scope? | [STEP-02](#step-02) | Answered 2026-12-06: yes, PDFs with a text layer ([SCOPE-02.1](README.md#scope-02-1)). Scans are [OQ-13](#oq-13). |
 | <a id="oq-09"></a>OQ-09 | Are legacy Word `.doc` files in scope? They need a converter. | [STEP-03](#step-03) | No; `.doc` files are `skipped` and counted. |
 | <a id="oq-10"></a>OQ-10 | Which embedding model, deployment type and region? Changing the model later means re-embedding everything. | [STEP-03](#step-03) | `text-embedding-3-large` with `dimensions = 1024`, as a regional Standard deployment in the VM's region ([ADR-14](architecture/decisions.md#adr-14)). |
 | <a id="oq-11"></a>OQ-11 | Which SharePoint sites and libraries, and will a tenant admin grant the managed identity `Sites.Selected` on them? | [STEP-11](#step-11) | None until granted. |
 | <a id="oq-12"></a>OQ-12 | Should live Exchange mailboxes be read through Graph? | [STEP-02](#step-02) | No; only `.eml` and `.msg` files. |
+| <a id="oq-13"></a>OQ-13 | Should scanned PDFs be OCRed? Azure AI Document Intelligence (Read model) could do it in the same region, at a cost per page, as a new port and adapter. | [STEP-09](#step-09) | No; they are `skipped` with reason `no_text_layer` and counted ([ING-04.3](architecture/ingestion.md#ing-04-3)). |

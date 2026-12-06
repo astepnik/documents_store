@@ -18,7 +18,7 @@ All commands run on the write role through [PORT-07](overview.md#port-07).
 | <a id="cmd-08"></a>CMD-08 | `RecordScanBatch` | `scan_id`, a page of file stats with hashes | Upserts files, classifies them ([ING-02](ingestion.md#ing-02)), updates scan counts, and returns the file IDs to queue. | [WF-02](ingestion.md#wf-02) |
 | <a id="cmd-09"></a>CMD-09 | `ExtractFile` | `file_id` | Reads the content through the `fetch` method of [PORT-01](overview.md#port-01) (a SharePoint download, [ING-13.3](ingestion.md#ing-13-3)), then runs extraction, chunking and the path and regex layers in one transaction ([ING-04](ingestion.md#ing-04), [ING-06](ingestion.md#ing-06), [ING-07](ingestion.md#ing-07)); sets `extracted` or `skipped`. | [WF-03](ingestion.md#wf-03) |
 | <a id="cmd-10"></a>CMD-10 | `EmbedChunks` | `file_id` | Embeds one batch of chunks without embeddings through [ADP-20](overview.md#adp-20) ([ING-08](ingestion.md#ing-08)); sets `done` when none remain. | [WF-04](ingestion.md#wf-04) |
-| <a id="cmd-11"></a>CMD-11 | `OcrFile` | **Retired** | No OCR or PDF ([SCOPE-03.7](../README.md#scope-03-7)). | |
+| <a id="cmd-11"></a>CMD-11 | `OcrFile` | **Retired** | No OCR ([SCOPE-03.7](../README.md#scope-03-7)). | |
 | <a id="cmd-12"></a>CMD-12 | `EnrichDocument` | **Retired** | No LLM for now ([ADR-12](decisions.md#adr-12)). | |
 | <a id="cmd-13"></a>CMD-13 | `MarkFailed` | `file_id`, `stage`, `error` | Sets `failed` with the stage, error and attempt count. | Workflow failure path ([WF-01.2](ingestion.md#wf-01-2)) |
 
@@ -46,14 +46,14 @@ search(text: str | None = None,
 - <a id="qry-01-4"></a>**QRY-01.4** Fuzzy: candidates are ranked by the highest of `word_similarity(:text, chunks.text)`, `similarity(files.filename, :text)` and `similarity(documents.client, :text)`, using the trigram indexes.
 - <a id="qry-01-5"></a>**QRY-01.5** Hybrid: each document takes the rank of its best chunk in the full-text list and in the vector list. Its score is the sum of 1 / (`RRF_K` + rank) over the lists it appears in.
 - <a id="qry-01-6"></a>**QRY-01.6** Without `text`, only the filters apply and results are ordered by `doc_date` descending, nulls last. Modes `fulltext`, `fuzzy` and `vector` require `text`.
-- <a id="qry-01-7"></a>**QRY-01.7** Output, one row per document: `doc_id`, `path`, `filename`, `title`, `doc_type`, `doc_date`, `client`, `owner`, `snippet`, `chunk_ord`, `score`, `fulltext_rank`, `vector_rank`. The snippet is `ts_headline` of the best full-text chunk, otherwise the first 300 characters of the best chunk.
+- <a id="qry-01-7"></a>**QRY-01.7** Output, one row per document: `doc_id`, `path`, `filename`, `title`, `doc_type`, `doc_date`, `client`, `owner`, `snippet`, `chunk_ord`, `page`, `score`, `fulltext_rank`, `vector_rank`. The snippet is `ts_headline` of the best full-text chunk, otherwise the first 300 characters of the best chunk.
 - <a id="qry-01-8"></a>**QRY-01.8** `limit` is at most 100. Each mode is one parameterised statement.
 - <a id="qry-01-9"></a>**QRY-01.9** If the embedding call fails, `hybrid` falls back to full text and marks the result `vector_unavailable`; `vector` returns an error. Search never waits on the embed queue: query embeddings bypass the queue limiter ([WF-01.6](ingestion.md#wf-01-6)).
 
 <a id="qry-02"></a>
 ### QRY-02 read
 
-- <a id="qry-02-1"></a>**QRY-02.1** `read(doc_id, chunk_from = 0, chunk_to = None)` returns the document's metadata columns and the chunks in the range, each with `ord` and `text`. At most 50 chunks per call.
+- <a id="qry-02-1"></a>**QRY-02.1** `read(doc_id, chunk_from = 0, chunk_to = None)` returns the document's metadata columns and the chunks in the range, each with `ord`, `page` and `text`. At most 50 chunks per call.
 
 <a id="qry-03"></a>
 ### QRY-03 list_path

@@ -52,7 +52,7 @@ CREATE TABLE files (
   path          text NOT NULL,                -- relative to the source root
   parent_path   text,
   filename      text,
-  kind          text,                         -- docx | eml | msg | other
+  kind          text,                         -- docx | pdf | eml | msg | other
   remote_id     text,                         -- SharePoint drive item ID
   etag          text,                         -- SharePoint cTag (content version)
   size_bytes    bigint,
@@ -116,6 +116,7 @@ CREATE TABLE chunks (
   id      bigserial PRIMARY KEY,
   doc_id  bigint NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
   ord     int NOT NULL,
+  page    int,                                   -- first page of the chunk, PDFs only
   text    text NOT NULL,
   tokens  int NOT NULL,
   tsv     tsvector GENERATED ALWAYS AS (to_tsvector('simple', text)) STORED,
@@ -130,7 +131,7 @@ CREATE INDEX ON chunks (doc_id) WHERE emb IS NULL;     -- embedding work list
 --   USING hnsw (emb halfvec_cosine_ops) WITH (m = 16, ef_construction = 64);
 ```
 
-- <a id="tbl-05-1"></a>**TBL-05.1** Changes from the handoff: `tsv` is a generated column, so it can never be stale; added `tokens`, `UNIQUE (doc_id, ord)`, the trigram index and the partial index on missing embeddings.
+- <a id="tbl-05-1"></a>**TBL-05.1** Changes from the handoff: `tsv` is a generated column, so it can never be stale; added `page`, `tokens`, `UNIQUE (doc_id, ord)`, the trigram index and the partial index on missing embeddings.
 - <a id="tbl-05-2"></a>**TBL-05.2** `halfvec` needs pgvector 0.7 or later. Filtered vector search relies on iterative index scans, which need 0.8 or later ([QRY-01.3](application.md#qry-01-3)). Check the image version in [STEP-01](../plan.md#step-01).
 - <a id="tbl-05-3"></a>**TBL-05.3** The vector width matches `EMBED_DIMENSIONS` ([XC-03](overview.md#xc-03)). A different model or width means a new column type and a full re-embedding ([OQ-10](../plan.md#oq-10)).
 
@@ -200,7 +201,7 @@ stateDiagram-v2
   skipped --> new: content changed
 ```
 
-- <a id="sts-01-1"></a>**STS-01.1** `new`: recorded, waiting. `extracting` and `embedding`: in progress. `extracted`: chunks written, embeddings pending. `done`: every chunk embedded. `failed`: attempts exhausted or a permanent error. `skipped`: duplicate, unsupported type or no text.
+- <a id="sts-01-1"></a>**STS-01.1** `new`: recorded, waiting. `extracting` and `embedding`: in progress. `extracted`: chunks written, embeddings pending. `done`: every chunk embedded. `failed`: attempts exhausted or a permanent error. `skipped`: duplicate, unsupported type, no text, or a PDF without a text layer.
 - <a id="sts-01-2"></a>**STS-01.2** A domain function checks every transition; an illegal one raises an error. Every transition updates `updated_at`; entering an in-progress status sets `claimed_at`.
 - <a id="sts-01-3"></a>**STS-01.3** After a crash, DBOS resumes the workflow, so no sweeper resets stuck rows ([WF-01.3](ingestion.md#wf-01-3)). The Ingestion tab shows how long each in-progress file has been in its status.
 

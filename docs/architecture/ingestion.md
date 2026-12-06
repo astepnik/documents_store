@@ -6,7 +6,7 @@ Ingestion runs as DBOS workflows on Postgres-backed queues ([ADR-02](decisions.m
 flowchart LR
   scan[Scan workflow] -->|new or changed file| ext[File workflow: extract]
   ext -->|text found| emb[Embed workflow]
-  ext -->|duplicate, unsupported or no text| skip((skipped))
+  ext -->|duplicate, unsupported, no text or scanned PDF| skip((skipped))
   emb --> done((done))
 ```
 
@@ -48,7 +48,7 @@ flowchart LR
 <a id="wf-05"></a>
 ### WF-05 OCR workflow
 
-**Retired.** No OCR or PDF ([SCOPE-03.7](../README.md#scope-03-7)).
+**Retired.** No OCR; scanned PDFs are skipped ([SCOPE-03.7](../README.md#scope-03-7)).
 
 <a id="wf-06"></a>
 ### WF-06 Enrich workflow
@@ -61,7 +61,7 @@ flowchart LR
 ### ING-01 Scan
 
 - <a id="ing-01-1"></a>**ING-01.1** Walk a local source recursively and record path, size and modification time. Hidden and system files, such as names starting with `.` or `~$`, are ignored.
-- <a id="ing-01-2"></a>**ING-01.2** The kind comes from the extension: `.docx`, `.eml`, `.msg`. Any other file, including `.doc` and `.pdf`, is recorded as `skipped` with reason `unsupported_type` ([OQ-08](../plan.md#oq-08), [OQ-09](../plan.md#oq-09)). The skipped counts by extension appear in the sample report ([ING-10.3](#ing-10-3)).
+- <a id="ing-01-2"></a>**ING-01.2** The kind comes from the extension: `.docx`, `.pdf`, `.eml`, `.msg`. Any other file, including `.doc`, is recorded as `skipped` with reason `unsupported_type` ([OQ-09](../plan.md#oq-09)). The skipped counts by extension appear in the sample report ([ING-10.3](#ing-10-3)).
 
 <a id="ing-02"></a>
 ### ING-02 Change detection and duplicates
@@ -74,24 +74,24 @@ flowchart LR
 <a id="ing-03"></a>
 ### ING-03 Routing by type
 
-- <a id="ing-03-1"></a>**ING-03.1** `docx` goes to [ADP-04](overview.md#adp-04); `eml` and `msg` go to [ADP-05](overview.md#adp-05).
+- <a id="ing-03-1"></a>**ING-03.1** `docx` goes to [ADP-04](overview.md#adp-04), `pdf` to [ADP-03](overview.md#adp-03), and `eml` and `msg` to [ADP-05](overview.md#adp-05).
 
 <a id="ing-04"></a>
 ### ING-04 Extraction
 
-- <a id="ing-04-1"></a>**ING-04.1** The extractor returns one block of text in reading order, plus a title from the document properties or the e-mail subject, and otherwise the first line. Word tables are flattened row by row; headers and footers are dropped.
-- <a id="ing-04-2"></a>**ING-04.2** E-mail `From`, `To`, `Date` and `Subject` become `file` entries ([META-01.2](data-model.md#meta-01-2)): `Date` for `doc_date`, `Subject` for `title`, `From` for `owner` ([OQ-06](../plan.md#oq-06)). Attachment names go under `extra`; attachments are not extracted ([OQ-02](../plan.md#oq-02)). Word `core.xml` author and created date become `file` entries for `owner` and `doc_date`.
-- <a id="ing-04-3"></a>**ING-04.3** A password-protected file is a permanent error with reason `encrypted`. A file with no text is `skipped` with reason `no_text`.
+- <a id="ing-04-1"></a>**ING-04.1** The extractor returns text per page for PDFs and one block in reading order otherwise, plus a title from the document properties, the PDF metadata or the e-mail subject, and otherwise the first line. Word tables are flattened row by row; headers and footers are dropped.
+- <a id="ing-04-2"></a>**ING-04.2** E-mail `From`, `To`, `Date` and `Subject` become `file` entries ([META-01.2](data-model.md#meta-01-2)): `Date` for `doc_date`, `Subject` for `title`, `From` for `owner` ([OQ-06](../plan.md#oq-06)). Attachment names go under `extra`; attachments are not extracted ([OQ-02](../plan.md#oq-02)). Word `core.xml` and PDF metadata author and creation date become `file` entries for `owner` and `doc_date`.
+- <a id="ing-04-3"></a>**ING-04.3** A password-protected file is a permanent error with reason `encrypted`. A PDF averaging fewer than `PDF_MIN_CHARS_PER_PAGE` non-space characters per page has no usable text layer and is `skipped` with reason `no_text_layer` ([OQ-13](../plan.md#oq-13)). Any other file with no text is `skipped` with reason `no_text`.
 
 <a id="ing-05"></a>
 ### ING-05 OCR
 
-**Retired.** No OCR or PDF ([SCOPE-03.7](../README.md#scope-03-7)).
+**Retired.** No OCR; scanned PDFs are skipped ([ING-04.3](#ing-04-3), [OQ-13](../plan.md#oq-13)).
 
 <a id="ing-06"></a>
 ### ING-06 Chunking
 
-- <a id="ing-06-1"></a>**ING-06.1** Token counts use `tiktoken` with the embedding model's encoding ([ADP-21](overview.md#adp-21)). The target is `CHUNK_TOKENS` with `CHUNK_OVERLAP` tokens of overlap, split at paragraph, then sentence, then token boundaries.
+- <a id="ing-06-1"></a>**ING-06.1** Token counts use `tiktoken` with the embedding model's encoding ([ADP-21](overview.md#adp-21)). The target is `CHUNK_TOKENS` with `CHUNK_OVERLAP` tokens of overlap, split at paragraph, then sentence, then token boundaries. A PDF chunk records the page it starts on.
 - <a id="ing-06-2"></a>**ING-06.2** For e-mail, a header line with sender, recipients, date and subject is prepended to the first chunk.
 - <a id="ing-06-3"></a>**ING-06.3** The document, its chunks and its annotations are written in one transaction, so a crash never leaves half a document.
 
@@ -119,7 +119,7 @@ flowchart LR
 
 - <a id="ing-10-1"></a>**ING-10.1** A scan with `sample_bytes` set, 2 to 5 GB, queues files in the order of `md5(path)` until the budget is reached. This order is deterministic and spreads the sample across folders. Remaining files stay `new` for a later full scan.
 - <a id="ing-10-2"></a>**ING-10.2** The panel's sample switch sets `sample_bytes` for the next scan ([CMD-02](application.md#cmd-02)).
-- <a id="ing-10-3"></a>**ING-10.3** `docstore report --scan <id>` prints the throughput per stage, tokens embedded, tokens per minute against `EMBED_TPM_LIMIT`, the embedding cost, skipped files by extension, and the 50 GB extrapolation required by [SC-07](../success-criteria.md#sc-07).
+- <a id="ing-10-3"></a>**ING-10.3** `docstore report --scan <id>` prints the throughput per stage, tokens embedded, tokens per minute against `EMBED_TPM_LIMIT`, the embedding cost, skipped files by extension, PDFs without a text layer with their page count, and the 50 GB extrapolation required by [SC-07](../success-criteria.md#sc-07).
 
 <a id="ing-11"></a>
 ### ING-11 Pause and resume

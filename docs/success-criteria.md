@@ -52,7 +52,7 @@ Measured on a fixture of at least 30 known documents in Polish and English ([MOD
 <a id="sc-07"></a>
 ### SC-07 Throughput measured before the full run
 
-- <a id="sc-07-1"></a>**SC-07.1** **(gate)** The sample-run report gives files and MB per hour for extraction, the SharePoint download rate, chunks and tokens per minute for embedding against the deployment's quota, and skipped files by type ([ING-10.3](architecture/ingestion.md#ing-10-3)).
+- <a id="sc-07-1"></a>**SC-07.1** **(gate)** The sample-run report gives files and MB per hour for extraction, the SharePoint download rate, chunks and tokens per minute for embedding against the deployment's quota, and skipped files by type, with PDFs without a text layer counted separately ([ING-10.3](architecture/ingestion.md#ing-10-3)).
 - <a id="sc-07-2"></a>**SC-07.2** **(gate)** The report extrapolates time, disk and embedding cost for 50 GB and is shown to the user before [STEP-09](plan.md#step-09) starts ([RULE-05](README.md#rule-05)).
 
 <a id="sc-08"></a>

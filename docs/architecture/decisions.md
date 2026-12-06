@@ -42,9 +42,9 @@ Short architecture decision records. Each has context, decision, consequences an
 <a id="adr-06"></a>
 ### ADR-06 Extraction without a Tika server
 
-- <a id="adr-06-1"></a>**ADR-06.1** Context: the handoff allows Apache Tika or `pdftotext`. The PoC types are Word `.docx`, `.eml` and `.msg` ([SCOPE-02.1](../README.md#scope-02-1)).
-- <a id="adr-06-2"></a>**ADR-06.2** Decision: `python-docx`, the standard-library `email` module and `extract-msg`, with `charset-normalizer` for e-mail bodies, inside the worker image ([ADP-04](overview.md#adp-04), [ADP-05](overview.md#adp-05)).
-- <a id="adr-06-3"></a>**ADR-06.3** Consequences: no Java service and no system packages. `.doc`, PDF and other formats are skipped until a new extractor is added ([OQ-08](../plan.md#oq-08), [OQ-09](../plan.md#oq-09)).
+- <a id="adr-06-1"></a>**ADR-06.1** Context: the handoff allows Apache Tika or `pdftotext`. The PoC types are Word `.docx`, PDF with a text layer, `.eml` and `.msg` ([SCOPE-02.1](../README.md#scope-02-1)).
+- <a id="adr-06-2"></a>**ADR-06.2** Decision: `pdftotext`, `python-docx`, the standard-library `email` module and `extract-msg`, with `charset-normalizer` for e-mail bodies, inside the worker image ([ADP-03](overview.md#adp-03) to [ADP-05](overview.md#adp-05)).
+- <a id="adr-06-3"></a>**ADR-06.3** Consequences: no Java service; one system package, `poppler-utils` ([MOD-03.2](overview.md#mod-03-2)). `.doc` and other formats are skipped until a new extractor is added ([OQ-09](../plan.md#oq-09)), and scanned PDFs until OCR is decided ([OQ-13](../plan.md#oq-13)).
 - <a id="adr-06-4"></a>**ADR-06.4** Alternatives: a Tika server container, which covers more formats at the cost of one more service.
 
 <a id="adr-07"></a>

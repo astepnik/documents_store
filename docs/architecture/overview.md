@@ -34,7 +34,7 @@ flowchart LR
     ro[(Postgres read-only role)]
     emb[Azure AI Foundry embeddings]
     src[Local path or SharePoint]
-    ext[Word and e-mail extractors]
+    ext[Word, PDF and e-mail extractors]
   end
   panel --> app
   mcp --> app
@@ -87,7 +87,7 @@ All services run on one VM ([DEP-01](#dep-01)) from one compose file. All except
 | ID | Port | Methods (sketch) | Adapters |
 |---|---|---|---|
 | <a id="port-01"></a>PORT-01 | `SourceStore` | `walk(source) -> Iterator[FileStat]`, `fetch(file) -> Path` (a local readable copy) | [ADP-01](#adp-01), [ADP-19](#adp-19) |
-| <a id="port-02"></a>PORT-02 | `TextExtractor` | `extract(path, kind) -> Extracted` (text blocks, title, header fields) | [ADP-04](#adp-04), [ADP-05](#adp-05) |
+| <a id="port-02"></a>PORT-02 | `TextExtractor` | `extract(path, kind) -> Extracted` (text blocks with page numbers for PDFs, title, header fields) | [ADP-03](#adp-03), [ADP-04](#adp-04), [ADP-05](#adp-05) |
 | <a id="port-03"></a>PORT-03 | `OcrEngine` | **Retired**: OCR is out of scope ([SCOPE-03.7](../README.md#scope-03-7)). | |
 | <a id="port-04"></a>PORT-04 | `Tokenizer` | `offsets(text) -> list[tuple[int, int]]` | [ADP-21](#adp-21) |
 | <a id="port-05"></a>PORT-05 | `Embedder` | `embed(texts) -> list[list[float]]` | [ADP-20](#adp-20) |
@@ -102,11 +102,11 @@ All services run on one VM ([DEP-01](#dep-01)) from one compose file. All except
 |---|---|---|
 | <a id="adp-01"></a>ADP-01 | `LocalSource` | `os.scandir`, recursive; path relative to the source root; `fetch` returns the file itself. |
 | <a id="adp-02"></a>ADP-02 | `S3Source` | **Retired**: sources are local paths and SharePoint ([SCOPE-02.2](../README.md#scope-02-2)). |
-| <a id="adp-03"></a>ADP-03 | `PdfTextExtractor` | **Retired**: PDFs are not in scope ([OQ-08](../plan.md#oq-08)). |
+| <a id="adp-03"></a>ADP-03 | `PdfTextExtractor` | `pdftotext -layout` from poppler, page by page, with a 120 s timeout per file; title and dates from PDF metadata. Reinstated when PDFs came back into scope ([OQ-08](../plan.md#oq-08)). |
 | <a id="adp-04"></a>ADP-04 | `DocxExtractor` | `python-docx` paragraphs and tables; title, author and dates from core properties. |
 | <a id="adp-05"></a>ADP-05 | `EmailExtractor` | Standard-library `email` for `.eml`, `extract-msg` for `.msg`: headers, text body (HTML stripped when no text part), attachment names. |
 | <a id="adp-06"></a>ADP-06 | `PlainTextExtractor` | **Retired**: plain text is not in scope ([SCOPE-02.1](../README.md#scope-02-1)). |
-| <a id="adp-07"></a>ADP-07 | `DoclingExtractor` | **Retired**: PDFs are not in scope ([OQ-08](../plan.md#oq-08)). |
+| <a id="adp-07"></a>ADP-07 | `DoclingExtractor` | **Retired**: plain text extraction is enough for the PoC ([ADP-03](#adp-03)); layout work is out of scope ([SCOPE-03.1](../README.md#scope-03-1)). |
 | <a id="adp-08"></a>ADP-08 | `TesseractOcr` | **Retired**: OCR is out of scope ([SCOPE-03.7](../README.md#scope-03-7)). |
 | <a id="adp-09"></a>ADP-09 | `Bge3Tokenizer` | **Retired**: replaced by [ADP-21](#adp-21). |
 | <a id="adp-10"></a>ADP-10 | `TeiEmbedder` | **Retired**: replaced by [ADP-20](#adp-20). |
@@ -154,7 +154,7 @@ compose.yaml
 ### MOD-03 Dependencies
 
 - <a id="mod-03-1"></a>**MOD-03.1** Python 3.12, managed with `uv`, versions pinned in the lock file: `fastapi`, `jinja2`, `psycopg[pool]`, `dbos`, `mcp`, `httpx`, `openai`, `azure-identity`, `python-docx`, `extract-msg`, `tiktoken`, `typer`, `pyyaml`, `structlog`. HTMX is a vendored static file.
-- <a id="mod-03-2"></a>**MOD-03.2** No system packages beyond the Python base image.
+- <a id="mod-03-2"></a>**MOD-03.2** The worker image adds `poppler-utils` for `pdftotext` ([ADP-03](#adp-03)). No other system packages beyond the Python base image.
 
 ## Cross-cutting
 
@@ -185,6 +185,7 @@ compose.yaml
   | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | none; the key only in `api_key` mode | [ADP-20](#adp-20) |
   | `EMBED_DEPLOYMENT`, `EMBED_DIMENSIONS`, `EMBED_BATCH`, `EMBED_TPM_LIMIT` | none, `1024`, `64`, none | [ADP-20](#adp-20), [WF-01.6](ingestion.md#wf-01-6) |
   | `CHUNK_TOKENS`, `CHUNK_OVERLAP` | `500`, `50` | [ING-06](ingestion.md#ing-06) |
+  | `PDF_MIN_CHARS_PER_PAGE` | `50` | [ING-04.3](ingestion.md#ing-04-3) |
   | `MAX_ATTEMPTS` | `3` | [WF-01.2](ingestion.md#wf-01-2) |
   | `QUEUE_CONCURRENCY_*` | see [WF-01](ingestion.md#wf-01) | [WF-01](ingestion.md#wf-01) |
   | `SEARCH_POOL`, `RRF_K`, `CLIENT_SIMILARITY` | `100`, `60`, `0.4` | [QRY-01](application.md#qry-01) |
