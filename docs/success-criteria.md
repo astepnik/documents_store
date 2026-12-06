@@ -5,7 +5,7 @@ The PoC is accepted when every check marked **(gate)** passes. The other checks 
 <a id="sc-01"></a>
 ### SC-01 Sample ingestion completes
 
-- <a id="sc-01-1"></a>**SC-01.1** **(gate)** A sample of at least 2 GB, containing every file type of [SCOPE-02.1](README.md#scope-02-1), is ingested in sample mode ([ING-10](architecture/ingestion.md#ing-10)).
+- <a id="sc-01-1"></a>**SC-01.1** **(gate)** A sample of at least 2 GB is ingested in sample mode ([ING-10](architecture/ingestion.md#ing-10)). It contains every file type of [SCOPE-02.1](README.md#scope-02-1), from a local path and from at least one SharePoint library.
 - <a id="sc-01-2"></a>**SC-01.2** **(gate)** After the run, every sampled file is `done`, `skipped` or `failed`; none is left in an in-progress status ([STS-01](architecture/data-model.md#sts-01)). Method: SQL count by status.
 - <a id="sc-01-3"></a>**SC-01.3** Every `done` file has one document with at least one chunk, and every chunk has an embedding. Method: SQL.
 
@@ -15,14 +15,16 @@ The PoC is accepted when every check marked **(gate)** passes. The other checks 
 - <a id="sc-02-1"></a>**SC-02.1** **(gate)** Every failed file is listed in the Ingestion tab with its path, stage, error and attempt count ([F-07](features.md#f-07)).
 - <a id="sc-02-2"></a>**SC-02.2** **(gate)** After the cause is removed, for example a corrupt file replaced, Retry in the panel takes the file to `done` with no other manual step ([CMD-04](architecture/application.md#cmd-04)).
 - <a id="sc-02-3"></a>**SC-02.3** A failing step is retried automatically up to the configured attempt limit before the file is marked `failed` ([ING-12](architecture/ingestion.md#ing-12)).
+- <a id="sc-02-4"></a>**SC-02.4** Throttling by Azure AI Foundry or Microsoft Graph never fails a file: the run slows down and completes ([WF-01.6](architecture/ingestion.md#wf-01-6)).
 
 <a id="sc-03"></a>
 ### SC-03 Resumable and idempotent
 
 - <a id="sc-03-1"></a>**SC-03.1** **(gate)** Killing all workers mid-run and starting them again completes the run with no manual step. Document and chunk counts equal those of an uninterrupted run over the same sample.
-- <a id="sc-03-2"></a>**SC-03.2** **(gate)** Scanning an unchanged source again creates 0 documents, 0 chunks and 0 embedding calls.
+- <a id="sc-03-2"></a>**SC-03.2** **(gate)** Scanning an unchanged source again creates 0 documents, 0 chunks and 0 embedding calls, and downloads nothing from SharePoint.
 - <a id="sc-03-3"></a>**SC-03.3** A file copied to a second path is processed once; the copy is `skipped` as a duplicate by `sha256` ([ING-02.3](architecture/ingestion.md#ing-02-3)).
 - <a id="sc-03-4"></a>**SC-03.4** Changing one file's content re-processes only that file and replaces its document and chunks.
+- <a id="sc-03-5"></a>**SC-03.5** A SharePoint rescan lists only changes since the last scan and downloads only items whose content changed ([ING-13](architecture/ingestion.md#ing-13)).
 
 <a id="sc-04"></a>
 ### SC-04 Acceptance query
@@ -50,15 +52,16 @@ Measured on a fixture of at least 30 known documents in Polish and English ([MOD
 <a id="sc-07"></a>
 ### SC-07 Throughput measured before the full run
 
-- <a id="sc-07-1"></a>**SC-07.1** **(gate)** The sample-run report gives files and MB per hour for extraction, chunks per second for embedding, OCR pages per hour, and the share of files that needed OCR ([ING-10.3](architecture/ingestion.md#ing-10-3)).
-- <a id="sc-07-2"></a>**SC-07.2** **(gate)** The report extrapolates time and disk for 50 GB and is shown to the user before [STEP-09](plan.md#step-09) starts ([RULE-05](README.md#rule-05)).
+- <a id="sc-07-1"></a>**SC-07.1** **(gate)** The sample-run report gives files and MB per hour for extraction, the SharePoint download rate, chunks and tokens per minute for embedding against the deployment's quota, and skipped files by type ([ING-10.3](architecture/ingestion.md#ing-10-3)).
+- <a id="sc-07-2"></a>**SC-07.2** **(gate)** The report extrapolates time, disk and embedding cost for 50 GB and is shown to the user before [STEP-09](plan.md#step-09) starts ([RULE-05](README.md#rule-05)).
 
 <a id="sc-08"></a>
 ### SC-08 Access separation
 
 - <a id="sc-08-1"></a>**SC-08.1** **(gate)** Every panel route and the MCP endpoint reject requests without valid credentials ([XC-01](architecture/overview.md#xc-01)).
 - <a id="sc-08-2"></a>**SC-08.2** **(gate)** Search, read, list-path, the document view and the MCP tools run on the read-only role. A test proves that role cannot insert, update or delete ([XC-02](architecture/overview.md#xc-02)).
-- <a id="sc-08-3"></a>**SC-08.3** Scan, retry, pause, resume, annotation edits and enrichment run only through commands on the write role ([ARCH-03](architecture/overview.md#arch-03)).
+- <a id="sc-08-3"></a>**SC-08.3** Scan, retry, pause, resume and annotation edits run only through commands on the write role ([ARCH-03](architecture/overview.md#arch-03)).
+- <a id="sc-08-4"></a>**SC-08.4** In managed-identity mode, no Azure or Graph secret is stored on the VM ([XC-06](architecture/overview.md#xc-06)).
 
 <a id="sc-09"></a>
 ### SC-09 MCP tools match the panel
@@ -72,13 +75,10 @@ Measured on a fixture of at least 30 known documents in Polish and English ([MOD
 
 - <a id="sc-10-1"></a>**SC-10.1** The full corpus of about 50 GB is ingested, with at most 1% of files `failed`, each with a recorded error. The target is to be confirmed ([OQ-05](plan.md#oq-05)).
 - <a id="sc-10-2"></a>**SC-10.2** The HNSW index is built after the bulk load, and its build time and peak memory are recorded ([ING-09](architecture/ingestion.md#ing-09)).
-- <a id="sc-10-3"></a>**SC-10.3** On the serving VM, p95 latency of hybrid search with filters is at most 2 s over 50 queries. The target is to be confirmed ([OQ-05](plan.md#oq-05)).
+- <a id="sc-10-3"></a>**SC-10.3** p95 latency of hybrid search with filters is at most 2 s over 50 queries, including the Azure call that embeds the query. The target is to be confirmed ([OQ-05](plan.md#oq-05)).
 - <a id="sc-10-4"></a>**SC-10.4** [SC-06](#sc-06) is re-run on the full corpus and reported.
 
 <a id="sc-11"></a>
 ### SC-11 Enrichment is recorded and re-runnable
 
-- <a id="sc-11-1"></a>**SC-11.1** Every LLM value stores source `llm`, confidence, model and prompt version ([META-01](architecture/data-model.md#meta-01)).
-- <a id="sc-11-2"></a>**SC-11.2** Re-running enrichment for a prompt version changes only selected documents and never overwrites a manual value ([META-02](architecture/data-model.md#meta-02)).
-- <a id="sc-11-3"></a>**SC-11.3** Stopping and restarting enrichment does not re-process documents already done for that prompt version.
-- <a id="sc-11-4"></a>**SC-11.4** On 50 documents labelled by the user, accuracy of `doc_type`, `doc_date` and `client` is reported per field.
+**Retired**: no LLM for now ([SCOPE-04.4](README.md#scope-04-4)).

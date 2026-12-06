@@ -8,18 +8,18 @@ All commands run on the write role through [PORT-07](overview.md#port-07).
 
 | ID | Command | Input | Effect | Called by |
 |---|---|---|---|---|
-| <a id="cmd-01"></a>CMD-01 | `RegisterSource` | `name`, `kind`, `uri`, `settings` | Inserts a source after a test listing through [PORT-01](overview.md#port-01). | CLI, Sources tab |
+| <a id="cmd-01"></a>CMD-01 | `RegisterSource` | `name`, `kind`, `uri`, `settings` | Inserts a source after a test listing through [PORT-01](overview.md#port-01). For SharePoint it first resolves the site URL and library name to `site_id` and `drive_id` ([ADP-19](overview.md#adp-19)). | CLI, Sources tab |
 | <a id="cmd-02"></a>CMD-02 | `StartScan` | `source_id`, `sample_bytes` (optional) | Inserts a scan row and enqueues [WF-02](ingestion.md#wf-02). | CLI, Sources tab, Ingestion tab sample switch |
 | <a id="cmd-03"></a>CMD-03 | `SetStagePaused` | `stage`, `paused` | Updates [TBL-06](data-model.md#tbl-06). | Ingestion tab |
 | <a id="cmd-04"></a>CMD-04 | `RetryFiles` | `file_id`, or `all_failed` | Sets each failed file to `new` with `attempts = 0`, clears `error`, and enqueues [WF-03](ingestion.md#wf-03) with the next retry number ([WF-01.1](ingestion.md#wf-01-1)). | Ingestion tab |
 | <a id="cmd-05"></a>CMD-05 | `EditAnnotation` | `doc_id`, `field`, `value` (null removes the manual entry) | Writes the `manual` entry and recomputes the columns ([META-02](data-model.md#meta-02)). | Document view |
-| <a id="cmd-06"></a>CMD-06 | `StartEnrichment` | selection (all, one source, or field missing), `prompt_version` | Enqueues [WF-06](ingestion.md#wf-06) for each selected `done` document whose `enrich_version` differs. | CLI `--enrich` |
+| <a id="cmd-06"></a>CMD-06 | `StartEnrichment` | **Retired** | No LLM for now ([ADR-12](decisions.md#adr-12)). | |
 | <a id="cmd-07"></a>CMD-07 | `BuildVectorIndex` | `force` (optional) | Builds the HNSW index of [TBL-05](data-model.md#tbl-05) if absent. Refuses while the embed queue has work, unless forced ([ING-09](ingestion.md#ing-09)). | CLI |
 | <a id="cmd-08"></a>CMD-08 | `RecordScanBatch` | `scan_id`, a page of file stats with hashes | Upserts files, classifies them ([ING-02](ingestion.md#ing-02)), updates scan counts, and returns the file IDs to queue. | [WF-02](ingestion.md#wf-02) |
-| <a id="cmd-09"></a>CMD-09 | `ExtractFile` | `file_id` | Runs extraction, chunking and the path and regex layers in one transaction ([ING-04](ingestion.md#ing-04), [ING-06](ingestion.md#ing-06), [ING-07](ingestion.md#ing-07)); sets `extracted`, `needs_ocr` or `skipped`. | [WF-03](ingestion.md#wf-03) |
-| <a id="cmd-10"></a>CMD-10 | `EmbedChunks` | `file_id` | Embeds one batch of chunks without embeddings ([ING-08](ingestion.md#ing-08)); sets `done` when none remain. | [WF-04](ingestion.md#wf-04) |
-| <a id="cmd-11"></a>CMD-11 | `OcrFile` | `file_id` | OCRs the PDF, then continues as [CMD-09](#cmd-09) on the OCR output ([ING-05](ingestion.md#ing-05)). | [WF-05](ingestion.md#wf-05) |
-| <a id="cmd-12"></a>CMD-12 | `EnrichDocument` | `doc_id`, `prompt_version` | Calls the LLM ([LLM-01](ingestion.md#llm-01)), writes `llm` entries, recomputes the columns and sets `enrich_version`. | [WF-06](ingestion.md#wf-06) |
+| <a id="cmd-09"></a>CMD-09 | `ExtractFile` | `file_id` | Reads the content through the `fetch` method of [PORT-01](overview.md#port-01) (a SharePoint download, [ING-13.3](ingestion.md#ing-13-3)), then runs extraction, chunking and the path and regex layers in one transaction ([ING-04](ingestion.md#ing-04), [ING-06](ingestion.md#ing-06), [ING-07](ingestion.md#ing-07)); sets `extracted` or `skipped`. | [WF-03](ingestion.md#wf-03) |
+| <a id="cmd-10"></a>CMD-10 | `EmbedChunks` | `file_id` | Embeds one batch of chunks without embeddings through [ADP-20](overview.md#adp-20) ([ING-08](ingestion.md#ing-08)); sets `done` when none remain. | [WF-04](ingestion.md#wf-04) |
+| <a id="cmd-11"></a>CMD-11 | `OcrFile` | **Retired** | No OCR or PDF ([SCOPE-03.7](../README.md#scope-03-7)). | |
+| <a id="cmd-12"></a>CMD-12 | `EnrichDocument` | **Retired** | No LLM for now ([ADR-12](decisions.md#adr-12)). | |
 | <a id="cmd-13"></a>CMD-13 | `MarkFailed` | `file_id`, `stage`, `error` | Sets `failed` with the stage, error and attempt count. | Workflow failure path ([WF-01.2](ingestion.md#wf-01-2)) |
 
 - <a id="cmd-09-1"></a>**CMD-09.1** If the file already has a document, for example after a content change, the command deletes it first. The cascade removes its chunks, so re-extraction never leaves duplicates.
@@ -48,11 +48,12 @@ search(text: str | None = None,
 - <a id="qry-01-6"></a>**QRY-01.6** Without `text`, only the filters apply and results are ordered by `doc_date` descending, nulls last. Modes `fulltext`, `fuzzy` and `vector` require `text`.
 - <a id="qry-01-7"></a>**QRY-01.7** Output, one row per document: `doc_id`, `path`, `filename`, `title`, `doc_type`, `doc_date`, `client`, `owner`, `snippet`, `chunk_ord`, `score`, `fulltext_rank`, `vector_rank`. The snippet is `ts_headline` of the best full-text chunk, otherwise the first 300 characters of the best chunk.
 - <a id="qry-01-8"></a>**QRY-01.8** `limit` is at most 100. Each mode is one parameterised statement.
+- <a id="qry-01-9"></a>**QRY-01.9** If the embedding call fails, `hybrid` falls back to full text and marks the result `vector_unavailable`; `vector` returns an error. Search never waits on the embed queue: query embeddings bypass the queue limiter ([WF-01.6](ingestion.md#wf-01-6)).
 
 <a id="qry-02"></a>
 ### QRY-02 read
 
-- <a id="qry-02-1"></a>**QRY-02.1** `read(doc_id, chunk_from = 0, chunk_to = None)` returns the document's metadata columns and the chunks in the range, each with `ord`, `page` and `text`. At most 50 chunks per call.
+- <a id="qry-02-1"></a>**QRY-02.1** `read(doc_id, chunk_from = 0, chunk_to = None)` returns the document's metadata columns and the chunks in the range, each with `ord` and `text`. At most 50 chunks per call.
 
 <a id="qry-03"></a>
 ### QRY-03 list_path
