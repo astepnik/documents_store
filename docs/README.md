@@ -91,7 +91,7 @@ Ingest an archive of Word documents, PDFs, e-mails and SharePoint content of abo
 - <a id="scope-03-4"></a>**SCOPE-03.4** Elasticsearch, Tantivy, LanceDB or any second search or vector store ([PRN-01](architecture/overview.md#prn-01)).
 - <a id="scope-03-5"></a>**SCOPE-03.5** MCP tools that change data ([MCP-01](architecture/application.md#mcp-01)).
 - <a id="scope-03-6"></a>**SCOPE-03.6** Any LLM: no enrichment and no chat for now ([SCOPE-04.4](#scope-04-4)).
-- <a id="scope-03-7"></a>**SCOPE-03.7** OCR. PDFs without a text layer are skipped and counted ([ING-04.3](architecture/ingestion.md#ing-04-3), [OQ-13](plan.md#oq-13)).
+- <a id="scope-03-7"></a>**SCOPE-03.7** OCR, for now ([OQ-13](plan.md#oq-13)). PDFs without a text layer are skipped and counted ([ING-04.3](architecture/ingestion.md#ing-04-3)), so the count is ready if OCR is added later.
 
 <a id="scope-04"></a>
 ### SCOPE-04 User overrides to the handoff
@@ -112,7 +112,7 @@ Confirm with the user if any turns out wrong.
 | ID | Assumption | If wrong |
 |---|---|---|
 | <a id="asm-01"></a>ASM-01 | Runs on one Azure VM without a GPU. Embeddings come from an Azure AI Foundry deployment in the same subscription. | Revisit [DEP-01](architecture/overview.md#dep-01). |
-| <a id="asm-02"></a>ASM-02 | The content is mostly Word documents, PDFs and e-mails, from file shares copied to the VM and from SharePoint. | Revisit [SCOPE-02.1](#scope-02-1) through [OQ-09](plan.md#oq-09) and [OQ-13](plan.md#oq-13). |
+| <a id="asm-02"></a>ASM-02 | The content is mostly Word documents, PDFs and e-mails, from file shares copied to the VM and from SharePoint. | Revisit [SCOPE-02.1](#scope-02-1) through [OQ-09](plan.md#oq-09); revisit OCR ([SCOPE-03.7](#scope-03-7)) if the sample shows many scanned PDFs. |
 | <a id="asm-03"></a>ASM-03 | Text is Polish and English, so every component is language-agnostic or multilingual. | Revisit [ADR-01](architecture/decisions.md#adr-01) and [ADR-14](architecture/decisions.md#adr-14). |
 | <a id="asm-04"></a>ASM-04 | One operator or a small team. Basic authentication is enough, but mandatory. | Revisit [XC-01](architecture/overview.md#xc-01). |
 | <a id="asm-05"></a>ASM-05 | The cloud is Azure. Only the embedding adapter, the SharePoint adapter and the deployment are Azure-specific. Region and VM size are open. | See [OQ-04](plan.md#oq-04). |

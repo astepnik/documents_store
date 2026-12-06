@@ -81,12 +81,12 @@ flowchart LR
 
 - <a id="ing-04-1"></a>**ING-04.1** The extractor returns text per page for PDFs and one block in reading order otherwise, plus a title from the document properties, the PDF metadata or the e-mail subject, and otherwise the first line. Word tables are flattened row by row; headers and footers are dropped.
 - <a id="ing-04-2"></a>**ING-04.2** E-mail `From`, `To`, `Date` and `Subject` become `file` entries ([META-01.2](data-model.md#meta-01-2)): `Date` for `doc_date`, `Subject` for `title`, `From` for `owner` ([OQ-06](../plan.md#oq-06)). Attachment names go under `extra`; attachments are not extracted ([OQ-02](../plan.md#oq-02)). Word `core.xml` and PDF metadata author and creation date become `file` entries for `owner` and `doc_date`.
-- <a id="ing-04-3"></a>**ING-04.3** A password-protected file is a permanent error with reason `encrypted`. A PDF averaging fewer than `PDF_MIN_CHARS_PER_PAGE` non-space characters per page has no usable text layer and is `skipped` with reason `no_text_layer` ([OQ-13](../plan.md#oq-13)). Any other file with no text is `skipped` with reason `no_text`.
+- <a id="ing-04-3"></a>**ING-04.3** A password-protected file is a permanent error with reason `encrypted`. A PDF averaging fewer than `PDF_MIN_CHARS_PER_PAGE` non-space characters per page has no usable text layer and is `skipped` with reason `no_text_layer`, because there is no OCR for now ([SCOPE-03.7](../README.md#scope-03-7)). Any other file with no text is `skipped` with reason `no_text`.
 
 <a id="ing-05"></a>
 ### ING-05 OCR
 
-**Retired.** No OCR; scanned PDFs are skipped ([ING-04.3](#ing-04-3), [OQ-13](../plan.md#oq-13)).
+**Retired.** No OCR for now; scanned PDFs are skipped ([ING-04.3](#ing-04-3), [SCOPE-03.7](../README.md#scope-03-7)).
 
 <a id="ing-06"></a>
 ### ING-06 Chunking
