@@ -82,3 +82,13 @@ DOCSTORE_TEST_DB=postgresql://postgres:postgres@localhost:55432/postgres uv run 
 ```
 
 The tests use a fake embedder and make no Azure calls.
+
+Extra checks, configured in `pyproject.toml`, `.yamllint` and `.hadolint.yaml`:
+
+```bash
+uvx codespell && uvx yamllint . && uvx --from shellcheck-py shellcheck deploy/*.sh && uvx --from hadolint-py hadolint Dockerfile
+```
+
+```bash
+uv export --frozen --no-hashes --no-emit-project -q > /tmp/req.txt && uvx pip-audit --no-deps --disable-pip -r /tmp/req.txt
+```

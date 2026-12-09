@@ -71,7 +71,7 @@ def process(c: Container, file_ids: list[int]) -> dict[int, str]:
 
 def file_rows(c: Container) -> dict[str, dict[str, Any]]:
     with c.write_store.transaction() as tx:
-        rows = tx.c.execute("SELECT * FROM files ORDER BY path").fetchall()  # type: ignore[attr-defined]
+        rows = tx.c.execute("SELECT * FROM files ORDER BY path").fetchall()
     return {r["path"]: r for r in rows}
 
 
@@ -250,7 +250,7 @@ def test_build_vector_index(c: Container) -> None:
     with c.write_store.transaction() as tx:
         tx.c.execute(
             "UPDATE files SET status = 'done' WHERE status IN ('extracted','embedding','new')"
-        )  # type: ignore[attr-defined]
+        )
     assert commands.build_vector_index(c.write_store) == "built"
     assert commands.build_vector_index(c.write_store) == "exists"
     res = queries.search(

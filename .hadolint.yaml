@@ -1,0 +1,4 @@
+failure-threshold: warning
+ignored:
+  - DL3008  # apt pins break on every Debian point release; the base image tag pins the distro
+  - DL3064  # false positive: TIKTOKEN_* names a tokenizer cache, not a secret

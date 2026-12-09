@@ -65,7 +65,10 @@ class AzureFoundryEmbedder:
         api_key: str | None,
         tpm_limit: int | None,
         count_tokens: Callable[[str], int],
+        http_client: Any = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        """`http_client` (an httpx.Client) and `sleep` are for tests only."""
         from openai import AzureOpenAI  # noqa: PLC0415
 
         kwargs: dict[str, Any] = {
@@ -74,6 +77,8 @@ class AzureFoundryEmbedder:
             "max_retries": 0,
             "timeout": 60.0,
         }
+        if http_client is not None:
+            kwargs["http_client"] = http_client
         if auth == "api_key":
             if not api_key:
                 raise ValueError("AZURE_AUTH=api_key needs AZURE_OPENAI_API_KEY")
@@ -88,7 +93,8 @@ class AzureFoundryEmbedder:
         self._deployment = deployment
         self._dimensions = dimensions
         self._count = count_tokens
-        self._bucket = TokenBucket(tpm_limit)
+        self._bucket = TokenBucket(tpm_limit, sleep=sleep)
+        self._sleep = sleep
         self.tokens_used = 0
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
@@ -107,7 +113,7 @@ class AzureFoundryEmbedder:
                 if time.monotonic() + wait > deadline:
                     raise TransientError("embedding quota: throttled for 10 minutes") from exc
                 log.warning("embed_throttled", wait_s=wait)
-                time.sleep(wait)
+                self._sleep(wait)
             except (
                 openai.APITimeoutError,
                 openai.APIConnectionError,

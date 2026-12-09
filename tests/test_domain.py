@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import itertools
 from datetime import date
+from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
+from docstore.application.queries import SearchArgs
 from docstore.domain import metadata
 from docstore.domain.chunking import chunk_blocks
 from docstore.domain.kinds import is_ignored, kind_of
 from docstore.domain.model import TextBlock
-from docstore.domain.rules import apply_path_rules, apply_regex_rules
+from docstore.domain.rules import RuleSet, apply_path_rules, apply_regex_rules
 from docstore.domain.status import IllegalTransitionError, check_transition
 
 
@@ -64,7 +67,7 @@ def test_effective_parses_dates() -> None:
     assert metadata.effective(meta)["doc_date"] == date(2007, 1, 1)
 
 
-def test_path_rules(rules) -> None:
+def test_path_rules(rules: RuleSet) -> None:
     fields, _ = apply_path_rules("Klienci/Acme Sp. z o.o./2007/umowa.docx", rules, "t")
     assert fields["client"]["value"] == "Acme Sp. z o.o."
     assert fields["client"]["rule"] == "clients_year"
@@ -83,12 +86,12 @@ def test_path_rules(rules) -> None:
         ("Bad 31.02.2009 then 01.03.2009", "2009-03-01"),
     ],
 )
-def test_regex_dates(rules, text: str, expected: str) -> None:
+def test_regex_dates(rules: RuleSet, text: str, expected: str) -> None:
     fields, _ = apply_regex_rules(text, rules, "t")
     assert fields["doc_date"]["value"] == expected
 
 
-def test_regex_doc_type_and_ids(rules) -> None:
+def test_regex_doc_type_and_ids(rules: RuleSet) -> None:
     fields, extra = apply_regex_rules("Faktura VAT nr FV/123/2009 z dnia 15.06.2009", rules, "t")
     assert fields["doc_type"]["value"] == "invoice"
     assert extra["invoice_number"]["value"] == "FV/123/2009"
@@ -124,3 +127,21 @@ def test_chunking_splits_long_paragraph_and_adds_header() -> None:
 
 def test_chunking_empty() -> None:
     assert chunk_blocks([TextBlock("  \n\n ")], words, 100, 10) == []
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {},  # nothing to search for: an empty call must not list the whole archive
+        {"text": "   "},
+        {"query": "umowa"},  # unknown field, e.g. a mistyped MCP argument
+        {"mode": "fuzzy"},
+    ],
+)
+def test_search_args_rejects_empty_or_unknown(kw: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        SearchArgs(**kw)
+
+
+def test_search_args_allows_filters_only() -> None:
+    assert SearchArgs(doc_type="invoice").text is None

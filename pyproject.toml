@@ -66,11 +66,15 @@ ignore = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["docstore"]
+packages = ["docstore", "tests"]
 
 [[tool.mypy.overrides]]
 module = ["docx.*", "extract_msg.*", "dbos.*"]
 ignore_missing_imports = true
+
+[tool.codespell]
+skip = "*.lock,.venv,*/static/*,./research_notes,./reports"
+ignore-words-list = "lokal"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

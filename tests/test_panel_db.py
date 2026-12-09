@@ -110,11 +110,20 @@ def test_mcp_tools(client: TestClient) -> None:
     doc = mcp(client, "tools/call", {"name": "read", "arguments": {"doc_id": hit["doc_id"]}})
     assert "FV/123/2009" in json.dumps(doc["result"])
     listing = mcp(
-        client, "tools/call", {"name": "list_path", "arguments": {"source_id": client.source_id}}
-    )  # type: ignore[attr-defined]
+        client,
+        "tools/call",
+        {"name": "list_path", "arguments": {"source_id": client.source_id}},  # type: ignore[attr-defined]
+    )
     assert "Klienci" in json.dumps(listing["result"])
     err = mcp(client, "tools/call", {"name": "search", "arguments": {"mode": "fuzzy"}})
     assert err["result"]["isError"] is True
+    assert "mode fuzzy needs text" in json.dumps(err["result"])
+    missing = mcp(client, "tools/call", {"name": "read", "arguments": {"doc_id": 10**9}})
+    assert missing["result"]["isError"] is True
+    # The MCP layer drops unknown arguments, so a mistyped key arrives as an empty search.
+    err = mcp(client, "tools/call", {"name": "search", "arguments": {"query": "FV/123/2009"}})
+    assert err["result"]["isError"] is True
+    assert "needs text or at least one filter" in json.dumps(err["result"])
 
 
 def test_sources_listed_in_panel(client: TestClient, tmp_path: Path) -> None:

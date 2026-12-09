@@ -164,10 +164,11 @@ compose.yaml  Dockerfile  .env.example
 ### MOD-04 Code quality
 
 - <a id="mod-04-1"></a>**MOD-04.1** `ruff format` and `ruff check` with the rule sets `E`, `W`, `F`, `I`, `B`, `UP`, `SIM`, `RUF`, `S`, `PL`, `PT`, `N`, `C4`, `PIE`, `RET` and `TID` ([ADR-17](decisions.md#adr-17)).
-- <a id="mod-04-2"></a>**MOD-04.2** `mypy --strict` on the `docstore` package.
+- <a id="mod-04-2"></a>**MOD-04.2** `mypy --strict` on the `docstore` package and the tests.
 - <a id="mod-04-3"></a>**MOD-04.3** `lint-imports` with two contracts: layers point inward ([ARCH-02.5](#arch-02-5)), and domain, application and ports import no I/O library.
 - <a id="mod-04-4"></a>**MOD-04.4** `pytest`: unit tests without a database, and integration tests that run when `DOCSTORE_TEST_DB` points at a Postgres with the roles of [XC-02](#xc-02) ([MOD-02.2](#mod-02-2)).
 - <a id="mod-04-5"></a>**MOD-04.5** All four checks pass before every commit.
+- <a id="mod-04-6"></a>**MOD-04.6** Before a release: `codespell`, `yamllint`, `shellcheck` on `deploy/`, `hadolint` on the Dockerfile, and `pip-audit` on the locked dependencies. `bandit`'s SQL warnings are known false positives: SQL text is assembled only from fixed column lists, and every value is a parameter.
 
 ## Cross-cutting
 

@@ -20,5 +20,5 @@ RUN if [ "$TIKTOKEN_PREFETCH" = "1" ]; then \
       python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"; fi
 
 RUN useradd --system --uid 10001 docstore
-USER docstore
+USER 10001
 ENTRYPOINT ["docstore"]

@@ -1,17 +1,21 @@
 from __future__ import annotations
 
+import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
 
-from docstore.adapters.outbound.embeddings import FakeEmbedder, TokenBucket
+from docstore.adapters.outbound.embeddings import AzureFoundryEmbedder, FakeEmbedder, TokenBucket
 from docstore.adapters.outbound.extractors import (
     DocxExtractor,
     EmailExtractor,
     PdfTextExtractor,
     html_to_text,
 )
-from docstore.ports.errors import PermanentError
+from docstore.ports.errors import PermanentError, TransientError
 
 ACME = "Klienci/Acme Sp. z o.o./2007/umowa_najmu.docx"
 
@@ -89,6 +93,90 @@ def test_token_bucket_paces_to_quota() -> None:
 def test_fake_embedder_similarity() -> None:
     e = FakeEmbedder(64)
     a, b, c = e.embed(["umowa najmu lokalu", "najmu lokalu umowa", "settlement proposal"])
-    dot = lambda x, y: sum(i * j for i, j in zip(x, y, strict=True))  # noqa: E731
+
+    def dot(x: list[float], y: list[float]) -> float:
+        return sum(i * j for i, j in zip(x, y, strict=True))
+
     assert dot(a, b) == pytest.approx(1.0)
     assert dot(a, c) < 0.5
+
+
+def _azure(handler: Callable[[httpx.Request], httpx.Response], waits: list[float]) -> Any:
+    return AzureFoundryEmbedder(
+        endpoint="https://example.invalid",
+        deployment="emb",
+        dimensions=4,
+        api_version="2024-10-21",
+        auth="api_key",
+        api_key="k",
+        tpm_limit=None,
+        count_tokens=len,
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+        sleep=waits.append,
+    )
+
+
+def _ok(request: httpx.Request) -> httpx.Response:
+    body = json.loads(request.content)
+    data = [
+        {"object": "embedding", "index": i, "embedding": [float(i)] * body["dimensions"]}
+        for i in range(len(body["input"]))
+    ]
+    return httpx.Response(
+        200,
+        json={
+            "object": "list",
+            "model": "emb",
+            "data": list(reversed(data)),  # the service may answer out of order
+            "usage": {"prompt_tokens": 7, "total_tokens": 7},
+        },
+    )
+
+
+def test_azure_embedder_orders_results_and_counts_tokens() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _ok(request)
+
+    e = _azure(handler, [])
+    vecs = e.embed(["a", "b", "c"])
+    assert vecs == [[0.0] * 4, [1.0] * 4, [2.0] * 4]
+    assert e.tokens_used == 7
+    assert seen[0].url.path == "/openai/deployments/emb/embeddings"
+    assert seen[0].headers["api-key"] == "k"
+
+
+def test_azure_embedder_waits_on_429_then_succeeds() -> None:
+    calls = [0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls[0] += 1
+        if calls[0] == 1:
+            return httpx.Response(429, headers={"retry-after": "3"}, json={"error": {}})
+        return _ok(request)
+
+    waits: list[float] = []
+    assert len(_azure(handler, waits).embed(["x"])) == 1
+    assert waits == [3.0]
+
+
+def test_azure_embedder_gives_up_after_long_throttle() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"retry-after": "900"}, json={"error": {}})
+
+    with pytest.raises(TransientError, match="throttled"):
+        _azure(handler, []).embed(["x"])
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(400, PermanentError), (401, TransientError), (500, TransientError)],
+)
+def test_azure_embedder_error_mapping(status: int, error: type[Exception]) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"error": {"message": "nope"}})
+
+    with pytest.raises(error):
+        _azure(handler, []).embed(["x"])

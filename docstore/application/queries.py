@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from docstore.ports.errors import PermanentError, TransientError
 from docstore.ports.protocols import Embedder, ReadStore
@@ -18,6 +18,8 @@ MAX_READ_CHUNKS = 50
 
 class SearchArgs(BaseModel):
     """QRY-01 input, validated the same way for every caller."""
+
+    model_config = ConfigDict(extra="forbid")
 
     text: str | None = Field(default=None, max_length=1000)
     mode: Mode = "hybrid"
@@ -34,6 +36,9 @@ class SearchArgs(BaseModel):
             self.text = None
         if self.text is None and self.mode != "hybrid":
             raise ValueError(f"mode {self.mode} needs text")
+        filters = (self.doc_type, self.client, self.date_from, self.date_to, self.path_prefix)
+        if self.text is None and all(f is None for f in filters):
+            raise ValueError("search needs text or at least one filter")
         return self
 
 

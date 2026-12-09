@@ -3,17 +3,32 @@
 from __future__ import annotations
 
 import hmac
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
 import anyio
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import ValidationError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from docstore.adapters.wiring import Container
 from docstore.application import queries
 from docstore.application.queries import Mode, SearchArgs
+from docstore.ports.errors import PermanentError, TransientError
+
+# MCP-01.4: failures the caller can act on go back to the client with their message.
+# Anything else is a crash, and the SDK hides its details.
+_EXPECTED = (ValidationError, ValueError, LookupError, TransientError, PermanentError)
+
+
+async def _call(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return await anyio.to_thread.run_sync(fn)
+    except _EXPECTED as exc:
+        raise ToolError(str(exc)) from exc
 
 
 def build_server(c: Container) -> MCPServer[Any]:
@@ -46,27 +61,26 @@ def build_server(c: Container) -> MCPServer[Any]:
         path_prefix: str | None = None,
         limit: int = 20,
     ) -> dict[str, Any]:
-        args = SearchArgs(
-            text=text,
-            mode=mode,
-            doc_type=doc_type,
-            client=client,
-            date_from=date_from,
-            date_to=date_to,
-            path_prefix=path_prefix,
-            limit=limit,
-        )
-        return await anyio.to_thread.run_sync(
-            lambda: queries.search(c.read_store, c.embedder, args, c.search_config)
-        )
+        try:
+            args = SearchArgs(
+                text=text,
+                mode=mode,
+                doc_type=doc_type,
+                client=client,
+                date_from=date_from,
+                date_to=date_to,
+                path_prefix=path_prefix,
+                limit=limit,
+            )
+        except ValidationError as exc:
+            raise ToolError(str(exc)) from exc
+        return await _call(lambda: queries.search(c.read_store, c.embedder, args, c.search_config))
 
     @server.tool(
         description="Read a document's metadata and chunks chunk_from..chunk_to (at most 50)."
     )
     async def read(doc_id: int, chunk_from: int = 0, chunk_to: int | None = None) -> dict[str, Any]:
-        return await anyio.to_thread.run_sync(
-            lambda: queries.read(c.read_store, doc_id, chunk_from, chunk_to)
-        )
+        return await _call(lambda: queries.read(c.read_store, doc_id, chunk_from, chunk_to))
 
     @server.tool(
         description=(
@@ -77,9 +91,7 @@ def build_server(c: Container) -> MCPServer[Any]:
     async def list_path(
         source_id: int, prefix: str = "", cursor: str | None = None
     ) -> dict[str, Any]:
-        return await anyio.to_thread.run_sync(
-            lambda: queries.list_path(c.read_store, source_id, prefix, cursor)
-        )
+        return await _call(lambda: queries.list_path(c.read_store, source_id, prefix, cursor))
 
     return server
 
